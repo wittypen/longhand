@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio to Text</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+    --accent: #2f5bea; --accent-ink: #fff; --ok: #1f8a4c; --bad: #c2362b; --warn: #b7791f;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+          padding: 22px; margin-bottom: 18px; }
+  .step { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 20px; }
+  .step:last-child { margin-bottom: 0; }
+  .num { flex: 0 0 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff;
+         display: grid; place-items: center; font-weight: 600; font-size: 14px; margin-top: 2px; }
+  .step > div { flex: 1; min-width: 0; }
+  label.title { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type=text], input[type=password], input[type=number], select {
+    width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; color: var(--ink); }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .saved-key { display: flex; gap: 10px; align-items: center; padding: 10px 12px;
+               background: #eef6f0; border-radius: 8px; color: var(--ok); }
+  .linkbtn { background: none; border: 0; color: var(--accent); font: inherit; cursor: pointer;
+             padding: 0; text-decoration: underline; }
+  #drop { border: 2px dashed #c9c6bd; border-radius: var(--radius); padding: 28px; text-align: center;
+          cursor: pointer; transition: .15s; background: #fbfaf8; }
+  #drop.over { border-color: var(--accent); background: #eef2fe; }
+  #drop.has { border-style: solid; border-color: var(--ok); background: #f1f8f3; }
+  #drop strong { display: block; font-size: 17px; }
+  button.big { width: 100%; font: inherit; font-size: 18px; font-weight: 600; padding: 14px;
+               border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+               cursor: pointer; margin-top: 18px; }
+  button.big:disabled { background: #b9c3e6; cursor: not-allowed; }
+  button.btn { font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 8px; cursor: pointer;
+               border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  button.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.btn.danger { color: var(--bad); }
+  details { margin-top: 18px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .grid label { font-size: 14px; color: var(--muted); display: block; margin-bottom: 4px; }
+  .grid .full { grid-column: 1 / -1; }
+  .msg { padding: 12px 14px; border-radius: 8px; margin-top: 14px; display: none; }
+  .msg.err { display: block; background: #fdeeec; color: var(--bad); }
+  .msg.info { display: block; background: #eef2fe; color: #23408f; }
+
+  /* job */
+  .job-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .job-head h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+  .status { font-size: 15px; color: var(--muted); margin: 6px 0 12px; }
+  .bar { height: 14px; background: #ecebe6; border-radius: 99px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .bar.done > i { background: var(--ok); }
+  .pct { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); margin-top: 6px; }
+  .strip { display: flex; flex-wrap: wrap; gap: 2px; margin: 14px 0; }
+  .strip i { width: 9px; height: 9px; border-radius: 2px; background: #e0ded7; }
+  .strip i.working { background: #9fb4f5; animation: pulse 1s infinite alternate; }
+  .strip i.done { background: var(--ok); }
+  .strip i.failed { background: var(--bad); }
+  @keyframes pulse { to { opacity: .4; } }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .preview { margin-top: 16px; max-height: 340px; overflow: auto; background: #fbfaf8;
+             border: 1px solid var(--line); border-radius: 8px; padding: 14px; white-space: pre-wrap;
+             font-size: 17px; line-height: 1.7; }
+  .preview .t { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; }
+  .preview .f { color: var(--bad); font-size: 14px; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { display: flex; justify-content: space-between; gap: 10px; align-items: center;
+             padding: 10px 0; border-top: 1px solid var(--line); }
+  .list li:first-child { border-top: 0; }
+  .list .name { font-weight: 500; overflow-wrap: anywhere; }
+  .list .meta { color: var(--muted); font-size: 14px; }
+  .pill { font-size: 13px; padding: 2px 8px; border-radius: 99px; background: #ecebe6; white-space: nowrap; }
+  .pill.done { background: #e3f3e9; color: var(--ok); }
+  .pill.error, .pill.failed { background: #fdeeec; color: var(--bad); }
+  .pill.running { background: #eef2fe; color: var(--accent); }
+  [hidden] { display: none !important; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Audio to Text</h1>
+  <p class="sub">Turn long recordings in Marathi, Telugu, Kannada and other Indian languages into text.</p>
+
+  <form class="card" id="form" autocomplete="off">
+    <div class="step">
+      <span class="num">1</span>
+      <div>
+        <label class="title" for="apiKey">API key</label>
+        <div id="keyEntry">
+          <input type="password" id="apiKey" placeholder="Paste your API key here">
+          <div class="hint">Saved on this computer only, so you only enter it once.</div>
+        </div>
+        <div id="keySaved" class="saved-key" hidden>
+          <span>✓ API key saved</span>
+          <button type="button" class="linkbtn" id="changeKey">Change</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <span class="num">2</span>
+      <div>
+        <label class="title" for="language">Language spoken in the audio</label>
+        <select id="language">
+          <option value="mr-IN">Marathi</option>
+          <option value="te-IN">Telugu</option>
+          <option value="kn-IN">Kannada</option>
+          <option value="hi-IN">Hindi</option>
+          <option value="ta-IN">Tamil</option>
+          <option value="ml-IN">Malayalam</option>
+          <option value="bn-IN">Bengali</option>
+          <option value="gu-IN">Gujarati</option>
+          <option value="pa-IN">Punjabi</option>
+          <option value="od-IN">Odia</option>
+          <option value="en-IN">English (Indian)</option>
+          <option value="unknown">Not sure, detect it</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="step">
+      <span class="num">3</span>
+      <div>
+        <label class="title">Audio file</label>
+        <div id="drop" tabindex="0" role="button">
+          <strong id="dropTitle">Drop the audio file here, or click to choose</strong>
+          <span class="hint" id="dropHint">MP3, WAV, M4A, AAC, OGG, FLAC, or video files. Any length.</span>
+        </div>
+        <input type="file" id="file" accept="audio/*,video/*" hidden>
+      </div>
+    </div>
+
+    <button class="big" id="start" type="submit">Start transcribing</button>
+    <div class="msg" id="formMsg"></div>
+
+    <details id="advanced">
+      <summary>Advanced settings (you can leave these alone)</summary>
+      <div class="grid">
+        <div>
+          <label for="provider">Service</label>
+          <select id="provider">
+            <option value="sarvam">Sarvam AI (recommended for Indian languages)</option>
+            <option value="openai">OpenAI / Groq / OpenAI-compatible</option>
+            <option value="elevenlabs">ElevenLabs</option>
+          </select>
+        </div>
+        <div>
+          <label for="model">Model <span id="modelDefault"></span></label>
+          <input type="text" id="model" list="models" placeholder="Default">
+          <datalist id="models"></datalist>
+        </div>
+        <div id="modeWrap">
+          <label for="mode">Output</label>
+          <select id="mode">
+            <option value="transcribe">Text in the original language</option>
+            <option value="translate">Translate to English</option>
+            <option value="translit">Original speech in English letters (Roman script)</option>
+            <option value="codemix">Mixed: English words kept in English</option>
+            <option value="verbatim">Word-for-word (keeps fillers)</option>
+          </select>
+        </div>
+        <div id="baseWrap" hidden>
+          <label for="baseUrl">API address</label>
+          <input type="text" id="baseUrl" placeholder="https://api.openai.com/v1">
+        </div>
+        <div>
+          <label for="chunk">Piece length (seconds)</label>
+          <input type="number" id="chunk" min="5" max="1800" step="1">
+        </div>
+        <div>
+          <label for="conc">Pieces at the same time</label>
+          <input type="number" id="conc" min="1" max="16" step="1" value="4">
+        </div>
+        <div class="full hint">
+          Long audio is cut into short pieces at natural pauses (Sarvam accepts at most 30 seconds per request).
+          If you see many “rate limit” errors, lower “Pieces at the same time”.
+        </div>
+        <div class="full"><button type="button" class="linkbtn" id="resetAdv">Restore defaults</button></div>
+      </div>
+    </details>
+  </form>
+
+  <section class="card" id="jobCard" hidden>
+    <div class="job-head">
+      <h2 id="jobName"></h2>
+      <button class="linkbtn" id="closeJob" type="button">Close</button>
+    </div>
+    <div class="status" id="jobStatus"></div>
+    <div class="bar" id="bar"><i></i></div>
+    <div class="pct"><span id="pctText"></span><span id="etaText"></span></div>
+    <div class="strip" id="strip" title="Each square is one piece of the audio"></div>
+    <div class="msg" id="jobMsg"></div>
+    <div class="actions">
+      <button class="btn primary" id="dlTxt" type="button">Download text</button>
+      <button class="btn" id="dlTs" type="button">Download with times</button>
+      <button class="btn" id="dlSrt" type="button">Download subtitles (.srt)</button>
+      <button class="btn" id="copyBtn" type="button">Copy text</button>
+      <button class="btn primary" id="retryBtn" type="button" hidden>Retry failed parts</button>
+      <button class="btn primary" id="resumeBtn" type="button" hidden>Continue</button>
+      <button class="btn danger" id="stopBtn" type="button" hidden>Stop</button>
+    </div>
+    <div class="preview" id="preview"></div>
+  </section>
+
+  <section class="card" id="historyCard" hidden>
+    <label class="title">Your transcriptions</label>
+    <ul class="list" id="history"></ul>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem('it.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set: (k, v) => localStorage.setItem('it.' + k, JSON.stringify(v)),
+};
+
+/* ---------------- provider settings ---------------- */
+const PROVIDERS = {
+  sarvam:     { models: ['saaras:v3', 'saaras:v4', 'saarika:v2.5'], defaultLabel: '(Sarvam’s latest)', chunk: 28, keyName: 'Sarvam' },
+  openai:     { models: ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1', 'whisper-large-v3'], defaultLabel: '(whisper-1)', chunk: 120, keyName: 'OpenAI/Groq' },
+  elevenlabs: { models: ['scribe_v2', 'scribe_v1'], defaultLabel: '(scribe_v2)', chunk: 300, keyName: 'ElevenLabs' },
+};
+const keys = store.get('keys', {});  // one key per service
+
+function applyProvider(resetChunk) {
+  const p = $('provider').value, cfg = PROVIDERS[p];
+  $('models').innerHTML = cfg.models.map(m => `<option value="${m}">`).join('');
+  $('modelDefault').textContent = cfg.defaultLabel;
+  $('modeWrap').hidden = p !== 'sarvam';
+  $('baseWrap').hidden = p !== 'openai';
+  if (resetChunk || !$('chunk').value) $('chunk').value = cfg.chunk;
+  showKey();
+}
+function showKey() {
+  const k = keys[$('provider').value];
+  $('keyEntry').hidden = !!k; $('keySaved').hidden = !k;
+  $('keySaved').querySelector('span').textContent = `✓ ${PROVIDERS[$('provider').value].keyName} API key saved`;
+}
+function currentKey() { return keys[$('provider').value] || $('apiKey').value.trim(); }
+
+// restore settings
+const saved = store.get('settings', {});
+for (const id of ['provider', 'model', 'mode', 'baseUrl', 'chunk', 'conc', 'language'])
+  if (saved[id] !== undefined) $(id).value = saved[id];
+applyProvider(false);
+const saveSettings = () => store.set('settings', Object.fromEntries(
+  ['provider', 'model', 'mode', 'baseUrl', 'chunk', 'conc', 'language'].map(id => [id, $(id).value])));
+for (const id of ['model', 'mode', 'baseUrl', 'chunk', 'conc', 'language']) $(id).addEventListener('change', saveSettings);
+$('provider').addEventListener('change', () => { $('model').value = ''; applyProvider(true); saveSettings(); });
+$('changeKey').onclick = () => { delete keys[$('provider').value]; store.set('keys', keys); $('apiKey').value = ''; showKey(); $('apiKey').focus(); };
+$('resetAdv').onclick = () => { $('provider').value = 'sarvam'; $('model').value = ''; $('mode').value = 'transcribe';
+  $('baseUrl').value = ''; $('conc').value = 4; applyProvider(true); saveSettings(); };
+
+/* ---------------- file picking ---------------- */
+let chosenFile = null;
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+$('file').onchange = () => pick($('file').files[0]);
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); };
+function pick(f) {
+  if (!f) return;
+  chosenFile = f;
+  drop.classList.add('has');
+  $('dropTitle').textContent = '✓ ' + f.name;
+  $('dropHint').textContent = `${(f.size / 1048576).toFixed(1)} MB. Click to choose a different file.`;
+  msg('formMsg');
+}
+function msg(id, text, kind = 'err') { const el = $(id); el.className = 'msg' + (text ? ' ' + kind : ''); el.textContent = text || ''; }
+
+/* ---------------- start ---------------- */
+let uploading = false;
+window.addEventListener('beforeunload', (e) => { if (uploading) { e.preventDefault(); e.returnValue = ''; } });
+
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  const key = currentKey();
+  if (!key) return msg('formMsg', 'Please paste your API key in step 1.');
+  if (!chosenFile) return msg('formMsg', 'Please choose an audio file in step 3.');
+  // remember the key the first time it's used
+  if (!keys[$('provider').value]) { keys[$('provider').value] = key; store.set('keys', keys); showKey(); }
+
+  const fd = new FormData();
+  fd.append('file', chosenFile);
+  fd.append('api_key', key);
+  fd.append('provider', $('provider').value);
+  fd.append('model', $('model').value.trim());
+  fd.append('language', $('language').value);
+  fd.append('mode', $('mode').value);
+  fd.append('base_url', $('baseUrl').value.trim());
+  fd.append('chunk_seconds', $('chunk').value);
+  fd.append('concurrency', $('conc').value);
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/jobs');
+  uploading = true; $('start').disabled = true;
+  xhr.upload.onprogress = (ev) => {
+    if (ev.lengthComputable) $('start').textContent = `Uploading… ${Math.round(ev.loaded / ev.total * 100)}%`;
+  };
+  const done = () => { uploading = false; $('start').disabled = false; $('start').textContent = 'Start transcribing'; };
+  xhr.onload = () => {
+    done();
+    let res = {}; try { res = JSON.parse(xhr.responseText); } catch {}
+    if (xhr.status !== 200) return msg('formMsg', res.error || 'Upload failed. Please try again.');
+    const ids = store.get('jobs', []); ids.unshift(res.id); store.set('jobs', ids);
+    chosenFile = null; $('file').value = ''; drop.classList.remove('has');
+    $('dropTitle').textContent = 'Drop the audio file here, or click to choose';
+    $('dropHint').textContent = 'MP3, WAV, M4A, AAC, OGG, FLAC, or video files. Any length.';
+    openJob(res.id); refreshHistory();
+  };
+  xhr.onerror = () => { done(); msg('formMsg', 'Could not reach the app. Is the Audio to Text window still open?'); };
+  xhr.send(fd);
+};
+
+/* ---------------- job view ---------------- */
+let currentJob = null, pollTimer = null, lastJob = null;
+const RUNNING = ['queued', 'analyzing', 'transcribing'];
+const fmtTime = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`; };
+const fmtDur = (s) => s < 90 ? 'less than 2 minutes' : s < 3600 ? `about ${Math.round(s / 60)} minutes` : `about ${(s / 3600).toFixed(1)} hours`;
+const esc = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function openJob(id) {
+  currentJob = id; lastJob = null;
+  $('jobCard').hidden = false; $('preview').innerHTML = ''; $('strip').innerHTML = ''; msg('jobMsg');
+  $('jobCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  poll();
+}
+$('closeJob').onclick = () => { currentJob = null; clearTimeout(pollTimer); $('jobCard').hidden = true; };
+
+async function poll() {
+  clearTimeout(pollTimer);
+  if (!currentJob) return;
+  const id = currentJob;
+  try {
+    const r = await fetch('/api/jobs/' + id);
+    const j = await r.json();
+    if (id !== currentJob) return;
+    if (!r.ok) { msg('jobMsg', j.error || 'Job not found'); return; }
+    render(j);
+    if (j.phase === 'paused') autoResume(j);
+    pollTimer = setTimeout(poll, RUNNING.includes(j.phase) ? 1500 : 6000);
+  } catch {
+    $('jobStatus').textContent = 'Lost connection to the app, trying again…';
+    pollTimer = setTimeout(poll, 3000);
+  }
+}
+
+function render(j) {
+  $('jobName').textContent = j.filename;
+  const pct = j.phase === 'analyzing' ? 0 : j.total ? (j.done + j.failed) / j.total : 0;
+  $('bar').querySelector('i').style.width = (j.phase === 'analyzing' ? j.analyze_progress * 100 : pct * 100) + '%';
+  $('bar').classList.toggle('done', j.phase === 'done' && !j.failed);
+
+  let status = '', eta = '';
+  const len = j.duration ? ` (${fmtTime(j.duration)} long)` : '';
+  switch (j.phase) {
+    case 'queued': status = 'Getting ready…'; break;
+    case 'analyzing': status = `Step 1 of 2: finding natural pauses to split the audio${len}…`; break;
+    case 'transcribing': {
+      status = `Step 2 of 2: turning speech into text. You can close this page; the work continues.`;
+      const finished = j.done + j.failed;
+      if (finished > 2) {
+        const perPiece = j.elapsed / finished; // rough, includes analysis time
+        eta = fmtDur(perPiece * (j.total - finished)) + ' left';
+      }
+      break;
+    }
+    case 'done': status = j.failed ? `Finished, but ${j.failed} of ${j.total} parts failed. Click “Retry failed parts”.`
+                                  : `✓ Done in ${fmtDur(j.elapsed)}.`; break;
+    case 'paused': status = 'Paused because the app was closed. Continuing…'; break;
+    case 'cancelled': status = 'Stopped. Click “Continue” to pick up where it left off.'; break;
+    case 'error': status = 'Something went wrong.'; break;
+  }
+  $('jobStatus').textContent = status;
+  $('pctText').textContent = j.phase === 'analyzing' ? `${Math.round(j.analyze_progress * 100)}% analysed`
+                           : j.total ? `${j.done} of ${j.total} parts done (${Math.round(pct * 100)}%)` : '';
+  $('etaText').textContent = eta;
+  if (j.phase === 'error') msg('jobMsg', friendlyError(j.error));
+  else if (j.failed && !RUNNING.includes(j.phase)) {
+    const firstErr = j.chunks.find(c => c.status === 'failed')?.error || '';
+    msg('jobMsg', 'Reason for the first failed part: ' + friendlyError(firstErr));
+  } else msg('jobMsg');
+
+  // squares
+  const strip = $('strip');
+  if (strip.children.length !== j.chunks.length) strip.innerHTML = j.chunks.map(() => '<i></i>').join('');
+  j.chunks.forEach((c, i) => { const el = strip.children[i]; el.className = c.status === 'pending' ? '' : c.status;
+    el.title = `${fmtTime(c.start)}–${fmtTime(c.end)}: ${c.status}${c.error ? ' (' + c.error + ')' : ''}`; });
+
+  // transcript preview (only re-render when it changed)
+  const sig = j.chunks.map(c => c.status[0]).join('');
+  if (!lastJob || lastJob.sig !== sig) {
+    const pv = $('preview'), atBottom = pv.scrollHeight - pv.scrollTop - pv.clientHeight < 40;
+    pv.innerHTML = j.chunks.filter(c => c.status === 'done' || c.status === 'failed').map(c =>
+      `<span class="t">[${fmtTime(c.start)}]</span> ` +
+      (c.status === 'done' ? esc(c.text || '') : '<span class="f">(this part failed)</span>')).join('\n') ||
+      '<span class="hint">The text will appear here as it is ready.</span>';
+    if (atBottom) pv.scrollTop = pv.scrollHeight;
+  }
+  lastJob = { sig };
+
+  const running = RUNNING.includes(j.phase);
+  const hasText = j.done > 0;
+  for (const b of ['dlTxt', 'dlTs', 'dlSrt', 'copyBtn']) $(b).disabled = !hasText;
+  $('stopBtn').hidden = !running;
+  $('retryBtn').hidden = !(j.phase === 'done' && j.failed) && !(j.phase === 'error' && j.total);
+  $('resumeBtn').hidden = !['cancelled', 'paused'].includes(j.phase) && !(j.phase === 'error' && !j.total);
+  $('resumeBtn').dataset.provider = j.opts.provider;
+}
+
+function friendlyError(e) {
+  e = e || '';
+  if (/HTTP (401|403)/.test(e)) return 'The API key was not accepted. Click “Change” next to the saved key, paste the right one, then click “Retry failed parts”.';
+  if (/HTTP 402|quota/i.test(e)) return 'Your account with the speech service is out of credit or quota. Top it up, then click “Retry failed parts”.';
+  if (/HTTP 429/.test(e)) return 'The speech service is limiting how fast we send audio. Wait a few minutes and click “Retry failed parts”. (Advanced: lower “Pieces at the same time”.)';
+  if (/Network problem/.test(e)) return 'The internet connection dropped. Check your connection and click “Retry failed parts”.';
+  return e;
+}
+
+let autoResumed = new Set();
+async function autoResume(j) {
+  if (autoResumed.has(j.id)) return;
+  autoResumed.add(j.id);
+  await resume(j.id, j.opts.provider);
+}
+async function resume(id, provider) {
+  const fd = new FormData();
+  const key = keys[provider] || ($('provider').value === provider ? $('apiKey').value.trim() : '');
+  if (key) fd.append('api_key', key);
+  const r = await fetch(`/api/jobs/${id}/resume`, { method: 'POST', body: fd });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); if (id === currentJob) msg('jobMsg', j.error || 'Could not continue'); }
+  if (id === currentJob) poll();
+  refreshHistory();
+}
+$('retryBtn').onclick = $('resumeBtn').onclick = function () { resume(currentJob, this.dataset.provider || $('resumeBtn').dataset.provider); };
+$('stopBtn').onclick = async () => { await fetch(`/api/jobs/${currentJob}/cancel`, { method: 'POST' }); poll(); };
+const dl = (fmt) => { location.href = `/api/jobs/${currentJob}/download?fmt=${fmt}`; };
+$('dlTxt').onclick = () => dl('txt'); $('dlTs').onclick = () => dl('timestamped'); $('dlSrt').onclick = () => dl('srt');
+$('copyBtn').onclick = async () => {
+  const t = await (await fetch(`/api/jobs/${currentJob}/download?fmt=txt`)).text();
+  await navigator.clipboard.writeText(t.replace(/^\ufeff/, ''));
+  $('copyBtn').textContent = 'Copied ✓'; setTimeout(() => $('copyBtn').textContent = 'Copy text', 1500);
+};
+
+/* ---------------- history ---------------- */
+const PHASE_LABEL = { queued: 'Starting', analyzing: 'Working', transcribing: 'Working', done: 'Done',
+                      error: 'Failed', cancelled: 'Stopped', paused: 'Paused' };
+async function refreshHistory() {
+  const ids = store.get('jobs', []);
+  if (!ids.length) { $('historyCard').hidden = true; return; }
+  let jobs = [];
+  try { jobs = await (await fetch('/api/jobs/summary', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({ ids }) })).json(); } catch { return; }
+  const known = new Set(jobs.map(j => j.id));
+  store.set('jobs', ids.filter(i => known.has(i)));  // forget jobs deleted on the server
+  $('historyCard').hidden = !jobs.length;
+  $('history').innerHTML = jobs.map(j => {
+    const running = RUNNING.includes(j.phase);
+    const cls = running ? 'running' : j.phase === 'done' ? (j.failed ? 'failed' : 'done') : j.phase === 'error' ? 'error' : '';
+    const label = running && j.total ? `${Math.round((j.done + j.failed) / j.total * 100)}%`
+                : j.phase === 'done' && j.failed ? `${j.failed} parts failed` : PHASE_LABEL[j.phase];
+    return `<li><div><div class="name">${esc(j.filename)}</div>
+      <div class="meta">${new Date(j.created_at * 1000).toLocaleString()}${j.duration ? ' · ' + fmtTime(j.duration) : ''}</div></div>
+      <div class="row"><span class="pill ${cls}">${label}</span>
+      <button class="btn" data-open="${j.id}">Open</button>
+      <button class="linkbtn" data-del="${j.id}" title="Delete">Delete</button></div></li>`;
+  }).join('');
+  // resume any job paused by an app restart, even if not open
+  jobs.filter(j => j.phase === 'paused').forEach(autoResume);
+}
+$('history').onclick = async (e) => {
+  const o = e.target.dataset.open, d = e.target.dataset.del;
+  if (o) openJob(o);
+  if (d && confirm('Delete this transcription and its audio? This cannot be undone.')) {
+    await fetch('/api/jobs/' + d, { method: 'DELETE' });
+    if (d === currentJob) $('closeJob').click();
+    refreshHistory();
+  }
+};
+refreshHistory();
+setInterval(refreshHistory, 8000);
+const firstRunning = store.get('jobs', [])[0];
+if (firstRunning) fetch('/api/jobs/' + firstRunning).then(r => r.ok && r.json()).then(j => { if (j && RUNNING.concat('paused').includes(j.phase)) openJob(j.id); });
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Builds the Windows .exe automatically on every push (download it from the run's "Artifacts").
+name: Build Windows app
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --noconfirm --onefile --name AudioToText --add-data "static;static" --collect-data imageio_ffmpeg app.py
+      - uses: actions/upload-artifact@v4
+        with: { name: AudioToText-windows, path: dist/AudioToText.exe }
