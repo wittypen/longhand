@@ -1,14 +1,50 @@
-# Builds the Windows .exe automatically on every push (download it from the run's "Artifacts").
-name: Build Windows app
-on: [push, workflow_dispatch]
+# Builds AudioToText.exe on every push to main, checks that it runs, and publishes it as a release.
+name: Build and release Windows app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
 jobs:
-  build:
+  release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt pyinstaller
       - run: pyinstaller --noconfirm --onefile --name AudioToText --add-data "static;static" --collect-data imageio_ffmpeg app.py
-      - uses: actions/upload-artifact@v4
+
+      - name: Check that the exe starts and can split audio
+        shell: bash
+        run: |
+          python -c "import wave; w = wave.open('test.wav', 'wb'); w.setparams((1, 2, 16000, 0, 'NONE', '')); w.writeframes(bytes(16000 * 2 * 60))"
+          ./dist/AudioToText.exe --no-browser --data smoke-data &
+          curl -sSf --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:8765/ > /dev/null
+          id=$(curl -sSf -F file=@test.wav -F api_key=test -F provider=openai -F base_url=http://127.0.0.1:1 http://127.0.0.1:8765/api/jobs | python -c "import sys, json; print(json.load(sys.stdin)['id'])")
+          for i in $(seq 1 30); do
+            total=$(curl -sSf http://127.0.0.1:8765/api/jobs/$id | python -c "import sys, json; print(json.load(sys.stdin)['total'])")
+            [ "$total" -gt 0 ] && break
+            sleep 2
+          done
+          taskkill //F //IM AudioToText.exe
+          echo "pieces: $total"
+          [ "$total" -gt 0 ]
+
+      - uses: actions/upload-artifact@v6
         with: { name: AudioToText-windows, path: dist/AudioToText.exe }
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "Not main, no release."; exit 0; fi
+          gh release create "v1.0.$GITHUB_RUN_NUMBER" dist/AudioToText.exe \
+            --target "$GITHUB_SHA" \
+            --title "Audio to Text v1.0.$GITHUB_RUN_NUMBER" \
+            --generate-notes --latest \
+            --notes "Download **AudioToText.exe** below and double-click it. If Windows says it protected your PC, click More info, then Run anyway."

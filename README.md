@@ -5,6 +5,10 @@ It uses Sarvam AI by default; OpenAI, Groq or ElevenLabs can be picked under "Ad
 
 ## For your team (Windows)
 
+Download **AudioToText.exe** from the
+[latest release](https://github.com/wittypen/indic-transcriber/releases/latest)
+(this repository is private, so you need to be signed in to GitHub with access to it).
+
 1. Double-click **AudioToText.exe**. A small black window opens, and so does a browser tab.
    Keep the black window open while transcribing.
 2. Paste the API key (needed only once), pick the language, drop in the audio file, and click **Start transcribing**.
@@ -43,6 +47,7 @@ or Cloudflare Access): the app has no login of its own. Each browser only lists 
 
 ## Build the Windows .exe
 
-On a Windows PC, run `build_windows.bat`. Or push this folder to GitHub and the included
-workflow builds `AudioToText.exe` for you; download it from the run's "Artifacts".
+Every push to `main` builds `AudioToText.exe`, checks that it starts and can split audio, and
+publishes it as a new release (`v1.0.<build number>`). To build by hand, run `build_windows.bat`
+on a Windows PC.
 ffmpeg is bundled, so nothing else needs installing.
