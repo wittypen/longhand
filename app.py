@@ -1,5 +1,5 @@
 """
-Indic Transcriber - transcribe long audio files (Marathi, Telugu, Kannada, ...) to text.
+Audio to Text - transcribe long audio files (Marathi, Telugu, Kannada, ...) to text.
 
 Runs a small local web server. The browser UI uploads the audio here, ffmpeg cuts it
 into short chunks at natural pauses, and each chunk is sent to the speech-to-text
@@ -261,12 +261,23 @@ def remove_quietly(path):
         pass
 
 
+_awake = threading.local()
+
+
 def keep_awake(on):
-    """Stop Windows from going to sleep while this thread is transcribing."""
+    """Stop the computer from going to sleep while this thread is transcribing."""
     if os.name == "nt":
         import ctypes
 
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000001 if on else 0))
+    elif sys.platform == "darwin":
+        proc = getattr(_awake, "proc", None)
+        if on and proc is None:  # -w: ends by itself if the app is closed
+            _awake.proc = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+        elif not on and proc is not None:
+            proc.terminate()
+            proc.wait()
+            _awake.proc = None
 
 
 # ---------------------------------------------------------------------------
@@ -678,7 +689,7 @@ APP_ID = "audio-to-text"
 
 def main():
     global WORK_DIR
-    ap = argparse.ArgumentParser(description="Indic Transcriber")
+    ap = argparse.ArgumentParser(description="Audio to Text")
     ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to host it for others")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--data", default=WORK_DIR, help=f"where uploads & progress are kept (default {WORK_DIR})")

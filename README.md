@@ -1,54 +1,125 @@
 # Audio to Text
 
-Turns long recordings in Marathi, Telugu, Kannada and other Indian languages into text.
-It uses Sarvam AI by default; OpenAI, Groq or ElevenLabs can be picked under "Advanced settings".
+**Turn long recordings in Marathi, Telugu, Kannada, Hindi and other Indian languages into written text.**
 
-## For your team (Windows)
+Add your recording, pick the language, press one button. Recordings can be hours long.
 
-Download **AudioToText.exe** from the
-[latest release](https://github.com/wittypen/indic-transcriber/releases/latest)
-(this repository is private, so you need to be signed in to GitHub with access to it).
+![Audio to Text showing a finished transcript](docs/screenshot.png)
+*A finished transcript (sample text).*
 
-1. Double-click **AudioToText.exe**. A small black window opens, and so does a browser tab.
-   Keep the black window open while transcribing.
-2. Paste the API key (needed only once), pick the language, drop in the audio file, and click **Start transcribing**.
-3. When it's done, click **Download text**.
+## What you need
 
-If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**
-(this happens because the app is not code-signed).
+1. **A computer**: Windows, or a Mac with an Apple chip (M1 or newer). Linux and older Macs work too.
+2. **An internet connection.**
+3. **An API key from Sarvam AI.** This is like a password that lets the app use Sarvam's speech recognition.
 
-What happens if something goes wrong:
-- **Internet drops or the service is busy:** the app waits and retries each piece by itself.
-  If a piece still fails, click **Retry failed parts**.
-- **The PC or app is closed halfway:** open the app again. The job continues from where it
-  stopped, and pieces already done are kept.
-- **Wrong API key or no credit:** the app stops right away and says so. Fix the key and click Retry.
+The app is free. **Sarvam charges for the transcription itself**: about ₹0.49 per minute of audio
+(roughly ₹29 per hour), plus GST. New accounts get ₹100 of free credit, enough for about 3 hours.
+Prices can change, so check [Sarvam's pricing page](https://docs.sarvam.ai/api/getting-started/pricing).
 
-## How it works
+## Get your API key (once)
 
-1. ffmpeg scans the file for pauses and cuts it into pieces of up to 28 seconds
-   (Sarvam's live API takes 30 s at most per request). Cuts are made at pauses where there is one;
-   in nonstop or very noisy audio a cut can fall in the middle of a word.
-2. 4 pieces are sent at a time. Each piece is retried up to 8 times on network errors, HTTP 429 or HTTP 5xx.
-3. Progress is saved to disk after every piece. The API key is never written to disk;
-   it stays in the browser and is sent again to resume.
+1. Open [Sarvam's key page](https://indus.sarvam.ai/key-management) and sign up or log in.
+2. Create a new API key and **copy it**.
 
-Data folder: `%LOCALAPPDATA%\IndicTranscriber` on Windows, `~/.indic-transcriber` elsewhere.
-Uploaded audio is deleted automatically after 30 days. Transcripts are kept until you delete them.
+Keep the key private. Anyone who has it can spend your credit.
 
-## Run from source / host it for the team
+## Windows: download and run
+
+1. **[Download AudioToText.exe](https://github.com/wittypen/indic-transcriber/releases/latest/download/AudioToText.exe)**
+   (about 50 MB). There is nothing to install.
+2. Double-click the file.
+   - If Windows says **"Windows protected your PC"**, click **More info**, then **Run anyway**.
+     Windows shows this for apps that have not paid for a publisher certificate.
+3. A black window opens, and then the app opens in your web browser.
+   **Keep the black window open** while you use the app.
+
+## Mac (Apple Silicon: M1 or newer): download and run
+
+Not sure which Mac you have? Click the Apple menu, then **About This Mac**. If the chip starts with
+"Apple", use this. If it says "Intel", see the next section.
+
+1. **[Download for Mac](https://github.com/wittypen/indic-transcriber/releases/latest/download/AudioToText-mac-apple-silicon.zip)**
+   and double-click the zip file in your Downloads folder to unzip it.
+2. Double-click **AudioToText**.
+3. The first time, your Mac will say it cannot check the app, because it has not paid for an Apple
+   developer certificate. To allow it:
+   - Click **Done** (not "Move to Trash").
+   - Open **System Settings**, then **Privacy & Security**, scroll down, and click **Open Anyway**.
+4. A Terminal window opens, and then the app opens in your web browser.
+   **Keep the Terminal window open** while you use the app.
+
+## Intel Macs and Linux
+
+1. Install [Python 3](https://www.python.org/downloads/) if you don't have it.
+2. On this page click the green **Code** button, then **Download ZIP**, and unzip it.
+3. Open the **Terminal** app, type `cd ` (with a space), drag the unzipped folder onto the window, and press Enter.
+4. Type this and press Enter:
+
+```
+bash start.sh
+```
+
+The app opens in your web browser. Keep the Terminal window open while you use it.
+
+## Using the app
+
+1. **Paste your API key.** You only need to do this once.
+2. **Choose the language** spoken in the recording.
+3. **Drop in your audio file.** Almost any format works: MP3, WAV, M4A (iPhone voice memos), OGG and OPUS
+   (WhatsApp voice notes), AAC, AMR, FLAC, WMA, AIFF, and videos such as MP4, MOV, MKV and WEBM.
+   Copy-protected files do not work.
+4. Click **Start transcribing**. The text appears bit by bit as it is ready.
+5. Click **Download text**. You can also copy it, or download it with times or as subtitles.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "The API key was not accepted" | Click **Change**, paste the key again, then **Retry failed parts**. |
+| "Out of credit or quota" | Add credit in your Sarvam account, then **Retry failed parts**. |
+| Some parts failed | Check your internet, then click **Retry failed parts**. Finished parts are not redone. |
+| You closed the app or the computer restarted | Open the app again. It carries on where it stopped. |
+| The browser tab was closed | Open the app again to get the page back. |
+
+Always read through the text before you rely on it. Automatic transcription makes mistakes, especially
+with background noise, several people talking at once, or names.
+
+## Your privacy
+
+- Your audio **is sent to the speech service** (Sarvam, unless you choose another) to be transcribed.
+  Do not upload recordings you are not allowed to share with that service.
+- Your recordings and text are otherwise stored only on the computer running the app.
+  Copies of audio are deleted after 30 days (when the app next starts); text stays until you delete it.
+- Your API key is saved in your web browser, not in any file the app writes.
+
+Data folder: `%LOCALAPPDATA%\IndicTranscriber` on Windows, `~/.indic-transcriber` on Mac and Linux.
+
+---
+
+## For technical users
+
+**Other services.** Under *Advanced settings* you can use OpenAI, Groq (or any OpenAI-compatible server),
+or ElevenLabs, and type any model name. Sarvam is the one the app is designed around; the others
+have not been tested with real accounts.
+
+**How it works.** ffmpeg (bundled) converts the file, finds pauses and splits it into pieces
+(up to 28 seconds for Sarvam). Cuts are made at pauses where there is one; in nonstop or very noisy
+audio a cut can fall in the middle of a word. Several pieces are sent at once, temporary errors are
+retried, and progress is saved after every piece.
+
+**Run from source**
 
 ```
 pip install -r requirements.txt
-python app.py                            # local: http://127.0.0.1:8765
-python app.py --host 0.0.0.0 --no-browser   # on a server, for the whole team
+python app.py
+python -m unittest discover tests
 ```
-When hosting on a server, put it behind HTTPS with a login (for example nginx with basic auth,
-or Cloudflare Access): the app has no login of its own. Each browser only lists the jobs it started.
 
-## Build the Windows .exe
+**Hosting for a team.** `python app.py --host 0.0.0.0 --no-browser`. The app has **no login**, so never
+expose it directly to the internet: put it behind HTTPS with authentication (for example nginx with
+basic auth, or Cloudflare Access).
 
-Every push to `main` runs the tests, builds `AudioToText.exe`, checks that it starts and can split audio, and
-publishes it as a new release (`v1.0.<build number>`). To build by hand, run `build_windows.bat`
-on a Windows PC.
-ffmpeg is bundled, so nothing else needs installing.
+**Releases.** Every push to `main` runs the tests on Windows and Apple Silicon, builds both apps, checks
+that each starts and can split audio, and publishes a release. To build the Windows app by hand, run
+`build_windows.bat`.

@@ -102,7 +102,7 @@
         <label class="title" for="apiKey">API key</label>
         <div id="keyEntry">
           <input type="password" id="apiKey" placeholder="Paste your API key here">
-          <div class="hint">Saved on this computer only, so you only enter it once.</div>
+          <div class="hint">Saved in this browser, so you only enter it once. <a id="keyLink" target="_blank" rel="noopener">Don’t have a key? Get one here</a></div>
         </div>
         <div id="keySaved" class="saved-key" hidden>
           <span>✓ API key saved</span>
@@ -138,9 +138,9 @@
         <label class="title">Audio file</label>
         <div id="drop" tabindex="0" role="button">
           <strong id="dropTitle">Drop the audio file here, or click to choose</strong>
-          <span class="hint" id="dropHint">MP3, WAV, M4A, AAC, OGG, FLAC, or video files. Any length.</span>
+          <span class="hint" id="dropHint">Almost any audio or video file (MP3, WAV, M4A, WhatsApp voice notes and more). Any length.</span>
         </div>
-        <input type="file" id="file" accept="audio/*,video/*" hidden>
+        <input type="file" id="file" hidden>
       </div>
     </div>
 
@@ -231,9 +231,9 @@ const store = {
 
 /* ---------------- provider settings ---------------- */
 const PROVIDERS = {
-  sarvam:     { models: ['saaras:v3', 'saaras:v4', 'saarika:v2.5'], defaultLabel: '(Sarvam’s latest)', chunk: 28, keyName: 'Sarvam' },
-  openai:     { models: ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1', 'whisper-large-v3'], defaultLabel: '(whisper-1)', chunk: 120, keyName: 'OpenAI/Groq' },
-  elevenlabs: { models: ['scribe_v2', 'scribe_v1'], defaultLabel: '(scribe_v2)', chunk: 300, keyName: 'ElevenLabs' },
+  sarvam:     { models: ['saaras:v3', 'saaras:v4', 'saarika:v2.5'], defaultLabel: '(Sarvam’s latest)', chunk: 28, keyName: 'Sarvam', keyUrl: 'https://indus.sarvam.ai/key-management' },
+  openai:     { models: ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1', 'whisper-large-v3'], defaultLabel: '(whisper-1)', chunk: 120, keyName: 'OpenAI/Groq', keyUrl: 'https://platform.openai.com/api-keys' },
+  elevenlabs: { models: ['scribe_v2', 'scribe_v1'], defaultLabel: '(scribe_v2)', chunk: 300, keyName: 'ElevenLabs', keyUrl: 'https://elevenlabs.io/app/settings/api-keys' },
 };
 const keys = store.get('keys', {});  // one key per service
 
@@ -244,6 +244,7 @@ function applyProvider(resetChunk) {
   $('modeWrap').hidden = p !== 'sarvam';
   $('baseWrap').hidden = p !== 'openai';
   if (resetChunk || !$('chunk').value) $('chunk').value = cfg.chunk;
+  $('keyLink').href = cfg.keyUrl;
   showKey();
 }
 function showKey() {
@@ -324,10 +325,10 @@ $('form').onsubmit = (e) => {
     const ids = store.get('jobs', []); ids.unshift(res.id); store.set('jobs', ids);
     chosenFile = null; $('file').value = ''; drop.classList.remove('has');
     $('dropTitle').textContent = 'Drop the audio file here, or click to choose';
-    $('dropHint').textContent = 'MP3, WAV, M4A, AAC, OGG, FLAC, or video files. Any length.';
+    $('dropHint').textContent = 'Almost any audio or video file (MP3, WAV, M4A, WhatsApp voice notes and more). Any length.';
     openJob(res.id); refreshHistory();
   };
-  xhr.onerror = () => { done(); msg('formMsg', 'Could not reach the app. Is the Audio to Text window still open?'); };
+  xhr.onerror = () => { done(); msg('formMsg', 'Could not reach the app. Is the Audio to Text window (the black or Terminal window) still open?'); };
   xhr.send(fd);
 };
 

@@ -3,6 +3,7 @@ import io
 import math
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -122,6 +123,32 @@ class Jobs(unittest.TestCase):
         self.client.delete(f"/api/jobs/{job_id}")
         time.sleep(1.5)
         self.assertFalse(os.path.exists(app.job_file(job_id)))
+
+    def test_common_audio_and_video_formats(self):
+        source = os.path.join(self.tmp.name, "source.wav")
+        with open(source, "wb") as f:
+            f.write(make_wav(12))
+        video = ["-f", "lavfi", "-i", "color=s=64x64:d=12"]
+        formats = {
+            "a.mp3": [], "a.m4a": [], "a.aac": [], "a.flac": [], "a.aiff": [], "a.wma": [], "a.mka": [],
+            "a.ogg": ["-c:a", "libvorbis"], "a.opus": ["-c:a", "libopus"], "a.wav": ["-ar", "8000"],
+            "a.amr": ["-ar", "8000", "-c:a", "libopencore_amrnb"], "a.caf": [], "a.webm": ["-c:a", "libopus"],
+            "a.mp4": video, "a.mov": video, "a.mkv": video, "a.3gp": ["-c:a", "aac"],
+        }
+        for name, extra in formats.items():
+            with self.subTest(name):
+                out = os.path.join(self.tmp.name, name)
+                pre, post = (extra, []) if extra is video else ([], extra)
+                made = subprocess.run([app.FFMPEG, "-loglevel", "error", "-y", *pre, "-i", source, *post, out],
+                                      capture_output=True, text=True)
+                self.assertEqual(made.returncode, 0, made.stderr)
+                with open(out, "rb") as f:
+                    data = f.read()
+                job_id = self.client.post("/api/jobs", data={"provider": "fake", "api_key": "k",
+                                                              "file": (io.BytesIO(data), name)}).get_json()["id"]
+                job = self.wait(job_id)
+                self.assertEqual(job["phase"], "done", job["error"])
+                self.assertAlmostEqual(job["duration"], 12, delta=0.5)
 
     def test_not_an_audio_file(self):
         job = self.wait(self.start(data=b"hello").get_json()["id"])
