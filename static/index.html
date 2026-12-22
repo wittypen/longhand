@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Audio to Text</title>
+<title>Longhand</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
   :root {
     --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
@@ -14,7 +15,7 @@
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 16px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
-  h1 { font-size: 28px; margin: 0 0 4px; }
+  h1 { font-size: 28px; margin: 0 0 4px; display: flex; align-items: center; gap: 12px; }
   .sub { color: var(--muted); margin: 0 0 24px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
           padding: 22px; margin-bottom: 18px; }
@@ -28,6 +29,7 @@
     width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line);
     border-radius: 8px; background: #fff; color: var(--ink); }
   input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #provider { margin-bottom: 8px; }
   .hint { color: var(--muted); font-size: 14px; margin-top: 4px; }
   .row { display: flex; gap: 8px; align-items: center; }
   .saved-key { display: flex; gap: 10px; align-items: center; padding: 10px 12px;
@@ -92,16 +94,21 @@
 </head>
 <body>
 <main>
-  <h1>Audio to Text</h1>
-  <p class="sub">Turn long recordings in Marathi, Telugu, Kannada and other Indian languages into text.</p>
+  <h1><img src="logo.svg" alt="" width="38" height="38">Longhand</h1>
+  <p class="sub">Turn long audio and video recordings into text, in many languages.</p>
 
   <form class="card" id="form" autocomplete="off" novalidate>
     <div class="step">
       <span class="num">1</span>
       <div>
-        <label class="title" for="apiKey">API key</label>
+        <label class="title" for="provider">Transcription service and its API key</label>
+        <select id="provider">
+          <option value="sarvam">Sarvam AI: best for Indian languages</option>
+          <option value="elevenlabs">ElevenLabs: many world languages</option>
+          <option value="openai">OpenAI, Groq or compatible: many world languages</option>
+        </select>
         <div id="keyEntry">
-          <input type="password" id="apiKey" placeholder="Paste your API key here">
+          <input type="password" id="apiKey" aria-label="API key" placeholder="Paste your API key here">
           <div class="hint">Saved in this browser, so you only enter it once. <a id="keyLink" target="_blank" rel="noopener">Don’t have a key? Get one here</a></div>
         </div>
         <div id="keySaved" class="saved-key" hidden>
@@ -115,20 +122,7 @@
       <span class="num">2</span>
       <div>
         <label class="title" for="language">Language spoken in the audio</label>
-        <select id="language">
-          <option value="mr-IN">Marathi</option>
-          <option value="te-IN">Telugu</option>
-          <option value="kn-IN">Kannada</option>
-          <option value="hi-IN">Hindi</option>
-          <option value="ta-IN">Tamil</option>
-          <option value="ml-IN">Malayalam</option>
-          <option value="bn-IN">Bengali</option>
-          <option value="gu-IN">Gujarati</option>
-          <option value="pa-IN">Punjabi</option>
-          <option value="od-IN">Odia</option>
-          <option value="en-IN">English (Indian)</option>
-          <option value="unknown">Not sure, detect it</option>
-        </select>
+        <select id="language"></select>
       </div>
     </div>
 
@@ -150,14 +144,6 @@
     <details id="advanced">
       <summary>Advanced settings (you can leave these alone)</summary>
       <div class="grid">
-        <div>
-          <label for="provider">Service</label>
-          <select id="provider">
-            <option value="sarvam">Sarvam AI (recommended for Indian languages)</option>
-            <option value="openai">OpenAI / Groq / OpenAI-compatible</option>
-            <option value="elevenlabs">ElevenLabs</option>
-          </select>
-        </div>
         <div>
           <label for="model">Model <span id="modelDefault"></span></label>
           <input type="text" id="model" list="models" placeholder="Default">
@@ -237,8 +223,24 @@ const PROVIDERS = {
 };
 const keys = store.get('keys', {});  // one key per service
 
+/* ---------------- languages ---------------- */
+const INDIAN = [['mr-IN', 'Marathi'], ['te-IN', 'Telugu'], ['kn-IN', 'Kannada'], ['hi-IN', 'Hindi'], ['ta-IN', 'Tamil'],
+  ['ml-IN', 'Malayalam'], ['bn-IN', 'Bengali'], ['gu-IN', 'Gujarati'], ['pa-IN', 'Punjabi'], ['od-IN', 'Odia'],
+  ['en-IN', 'English (Indian)']];
+const names = new Intl.DisplayNames(['en'], { type: 'language' });
+const WORLD = ('af ar bg bn ca cs da de el en es fa fi fr gu he hi hr hu id it ja kn ko ml mr ms my ne nl no pa pl pt ro ru ' +
+  'si sk sr sv sw ta te th tl tr uk ur vi zh').split(' ').map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+
+function fillLanguages(provider) {
+  const list = [['unknown', 'Detect automatically'], ...(provider === 'sarvam' ? INDIAN : WORLD)];
+  $('language').innerHTML = list.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+  const saved = store.get('lang.' + provider, 'unknown');  // remembered separately for each service
+  $('language').value = list.some(([v]) => v === saved) ? saved : 'unknown';
+}
+
 function applyProvider(resetChunk) {
   const p = $('provider').value, cfg = PROVIDERS[p];
+  fillLanguages(p);
   $('models').innerHTML = cfg.models.map(m => `<option value="${m}">`).join('');
   $('modelDefault').textContent = cfg.defaultLabel;
   $('modeWrap').hidden = p !== 'sarvam';
@@ -256,12 +258,13 @@ function currentKey() { return keys[$('provider').value] || $('apiKey').value.tr
 
 // restore settings
 const saved = store.get('settings', {});
-for (const id of ['provider', 'model', 'mode', 'baseUrl', 'chunk', 'conc', 'language'])
+for (const id of ['provider', 'model', 'mode', 'baseUrl', 'chunk', 'conc'])
   if (saved[id] !== undefined) $(id).value = saved[id];
 applyProvider(false);
 const saveSettings = () => store.set('settings', Object.fromEntries(
-  ['provider', 'model', 'mode', 'baseUrl', 'chunk', 'conc', 'language'].map(id => [id, $(id).value])));
-for (const id of ['model', 'mode', 'baseUrl', 'chunk', 'conc', 'language']) $(id).addEventListener('change', saveSettings);
+  ['provider', 'model', 'mode', 'baseUrl', 'chunk', 'conc'].map(id => [id, $(id).value])));
+for (const id of ['model', 'mode', 'baseUrl', 'chunk', 'conc']) $(id).addEventListener('change', saveSettings);
+$('language').addEventListener('change', () => store.set('lang.' + $('provider').value, $('language').value));
 $('provider').addEventListener('change', () => { $('model').value = ''; applyProvider(true); saveSettings(); });
 $('changeKey').onclick = () => { delete keys[$('provider').value]; store.set('keys', keys); $('apiKey').value = ''; showKey(); $('apiKey').focus(); };
 $('resetAdv').onclick = () => { $('provider').value = 'sarvam'; $('model').value = ''; $('mode').value = 'transcribe';
@@ -328,7 +331,7 @@ $('form').onsubmit = (e) => {
     $('dropHint').textContent = 'Almost any audio or video file (MP3, WAV, M4A, WhatsApp voice notes and more). Any length.';
     openJob(res.id); refreshHistory();
   };
-  xhr.onerror = () => { done(); msg('formMsg', 'Could not reach the app. Is the Audio to Text window (the black or Terminal window) still open?'); };
+  xhr.onerror = () => { done(); msg('formMsg', 'Could not reach the app. Is the Longhand window (the black or Terminal window) still open?'); };
   xhr.send(fd);
 };
 
@@ -411,7 +414,7 @@ function render(j) {
     const pv = $('preview'), atBottom = pv.scrollHeight - pv.scrollTop - pv.clientHeight < 40;
     pv.innerHTML = j.chunks.filter(c => c.status === 'done' || c.status === 'failed').map(c =>
       `<span class="t">[${fmtTime(c.start)}]</span> ` +
-      (c.status === 'done' ? esc(c.text || '') : '<span class="f">(this part failed)</span>')).join('\n') ||
+      (c.status === 'done' ? `<span dir="auto">${esc(c.text || '')}</span>` : '<span class="f">(this part failed)</span>')).join('\n') ||
       '<span class="hint">The text will appear here as it is ready.</span>';
     if (atBottom) pv.scrollTop = pv.scrollHeight;
   }

@@ -1,9 +1,9 @@
 """
-Audio to Text - transcribe long audio files (Marathi, Telugu, Kannada, ...) to text.
+Longhand - reliable transcription for long audio and video files, in many languages.
 
 Runs a small local web server. The browser UI uploads the audio here, ffmpeg cuts it
 into short chunks at natural pauses, and each chunk is sent to the speech-to-text
-provider the user picked (Sarvam AI by default). Progress is shown live in the browser.
+provider the user picked (Sarvam AI, ElevenLabs, or an OpenAI-compatible service). Progress is shown live in the browser.
 
 Usage:
     python app.py                 # http://127.0.0.1:8765, opens your browser
@@ -40,11 +40,11 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 def default_data_dir():
     if os.name == "nt":
-        return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "IndicTranscriber")
-    return os.path.join(os.path.expanduser("~"), ".indic-transcriber")
+        return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Longhand")
+    return os.path.join(os.path.expanduser("~"), ".longhand")
 
 
-WORK_DIR = os.environ.get("INDIC_TRANSCRIBER_DATA") or default_data_dir()  # may be changed by --data
+WORK_DIR = os.environ.get("LONGHAND_DATA") or default_data_dir()  # may be changed by --data
 
 
 def find_ffmpeg():
@@ -502,6 +502,11 @@ def disk_problem(e):
     return jsonify(error="Could not save the file. Is the disk full?"), 500
 
 
+@app.get("/logo.svg")
+def logo():
+    return send_from_directory(STATIC_DIR, "logo.svg")
+
+
 @app.get("/api/ping")
 def ping():
     return jsonify(app=APP_ID)
@@ -533,6 +538,8 @@ def create_job():
         return jsonify(error="Bad chunk length or parallel requests"), 400
     if provider == "sarvam":
         chunk_seconds = min(chunk_seconds, 29.0)  # Sarvam rejects anything over 30 seconds
+    elif provider == "openai":
+        chunk_seconds = min(chunk_seconds, 600.0)  # stays under the 25 MB upload limit
 
     job_id = uuid.uuid4().hex[:12]
     ext = re.sub(r"[^A-Za-z0-9.]", "", os.path.splitext(f.filename)[1])[:10]
@@ -684,12 +691,12 @@ def cleanup_old(days=30):
             remove_quietly(wav_path(job))
 
 
-APP_ID = "audio-to-text"
+APP_ID = "longhand"
 
 
 def main():
     global WORK_DIR
-    ap = argparse.ArgumentParser(description="Audio to Text")
+    ap = argparse.ArgumentParser(description="Longhand")
     ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to host it for others")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--data", default=WORK_DIR, help=f"where uploads & progress are kept (default {WORK_DIR})")
@@ -715,7 +722,7 @@ def main():
     load_jobs()
     cleanup_old()
 
-    print(f"\n  Audio to Text is running at {url}")
+    print(f"\n  Longhand is running at {url}")
     print("  Keep this window open while transcribing. Close it to stop.\n")
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
@@ -731,5 +738,5 @@ if __name__ == "__main__":
     except (Exception, SystemExit) as e:
         if not getattr(sys, "frozen", False) or e.args == (0,):
             raise
-        print(f"\n  Audio to Text could not start: {e}")
+        print(f"\n  Longhand could not start: {e}")
         input("  Press Enter to close this window.")  # otherwise the window vanishes unread

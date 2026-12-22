@@ -14,9 +14,10 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            file: AudioToText.exe
+            file: Longhand.exe
+            icon: --icon static/logo.ico
           - os: macos-15 # Apple Silicon
-            file: AudioToText-mac-apple-silicon.zip
+            file: Longhand-mac-apple-silicon.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -24,13 +25,13 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt pyinstaller
       - run: python -m unittest discover tests
-      - run: pyinstaller --noconfirm --onefile --name AudioToText --add-data "static:static" --collect-data imageio_ffmpeg app.py
+      - run: pyinstaller --noconfirm --onefile --name Longhand ${{ matrix.icon }} --add-data "static:static" --collect-data imageio_ffmpeg app.py
 
       - name: Check that the app starts and can split audio
         shell: bash
         run: |
           python -c "import wave; w = wave.open('test.wav', 'wb'); w.setparams((1, 2, 16000, 0, 'NONE', '')); w.writeframes(bytes(16000 * 2 * 60))"
-          ./dist/AudioToText --no-browser --data smoke-data &
+          ./dist/Longhand --no-browser --data smoke-data &
           app=$!
           curl -sSf --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:8765/ > /dev/null
           id=$(curl -sSf -F file=@test.wav -F api_key=test -F provider=openai -F base_url=http://127.0.0.1:1 http://127.0.0.1:8765/api/jobs | python -c "import sys, json; print(json.load(sys.stdin)['id'])")
@@ -39,13 +40,13 @@ jobs:
             [ "$total" -gt 0 ] && break
             sleep 2
           done
-          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM AudioToText.exe; else kill $app; fi
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM Longhand.exe; else kill $app; fi
           echo "pieces: $total"
           [ "$total" -gt 0 ]
 
       - name: Zip the Mac app (keeps it runnable after download)
         if: runner.os == 'macOS'
-        run: cd dist && zip ${{ matrix.file }} AudioToText
+        run: cd dist && zip ${{ matrix.file }} Longhand
 
       - uses: actions/upload-artifact@v6
         with: { name: "${{ matrix.file }}", path: "dist/${{ matrix.file }}" }
@@ -63,9 +64,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.$GITHUB_RUN_NUMBER" files/* \
+          gh release create "v2.0.$GITHUB_RUN_NUMBER" files/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Audio to Text v1.0.$GITHUB_RUN_NUMBER" --latest \
-            --notes "**Windows:** download AudioToText.exe and double-click it.
-          **Mac (Apple Silicon):** download AudioToText-mac-apple-silicon.zip, open it, then double-click AudioToText.
+            --title "Longhand v2.0.$GITHUB_RUN_NUMBER" --latest \
+            --notes "**Windows:** download Longhand.exe and double-click it.
+          **Mac (Apple Silicon):** download Longhand-mac-apple-silicon.zip, open it, then double-click Longhand.
           First time only, your computer may block the app. See the [instructions](https://github.com/$GITHUB_REPOSITORY#readme)."

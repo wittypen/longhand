@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Longhand">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#3f6bf5"/><stop offset="1" stop-color="#2a2f9e"/>
+  </linearGradient></defs>
+  <rect width="512" height="512" rx="116" fill="url(#g)"/>
+  <!-- sound ... -->
+  <g stroke="#fff" stroke-width="30" stroke-linecap="round">
+    <path d="M88 150v60M148 112v136M208 138v84M268 96v168M328 134v92M388 156v48M430 172v16"/>
+  </g>
+  <!-- ... becomes writing -->
+  <g fill="none" stroke="#ffd166" stroke-width="30" stroke-linecap="round">
+    <path d="M88 334H424"/>
+    <path d="M88 410H288"/>
+  </g>
+</svg>
