@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt pyinstaller
+      - run: python -m unittest discover tests
       - run: pyinstaller --noconfirm --onefile --name AudioToText --add-data "static;static" --collect-data imageio_ffmpeg app.py
 
       - name: Check that the exe starts and can split audio

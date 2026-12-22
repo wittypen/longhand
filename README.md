@@ -27,7 +27,8 @@ What happens if something goes wrong:
 ## How it works
 
 1. ffmpeg scans the file for pauses and cuts it into pieces of up to 28 seconds
-   (Sarvam's live API takes 30 s at most per request). Cuts are made at pauses, never mid-word.
+   (Sarvam's live API takes 30 s at most per request). Cuts are made at pauses where there is one;
+   in nonstop or very noisy audio a cut can fall in the middle of a word.
 2. 4 pieces are sent at a time. Each piece is retried up to 8 times on network errors, HTTP 429 or HTTP 5xx.
 3. Progress is saved to disk after every piece. The API key is never written to disk;
    it stays in the browser and is sent again to resume.
@@ -47,7 +48,7 @@ or Cloudflare Access): the app has no login of its own. Each browser only lists 
 
 ## Build the Windows .exe
 
-Every push to `main` builds `AudioToText.exe`, checks that it starts and can split audio, and
+Every push to `main` runs the tests, builds `AudioToText.exe`, checks that it starts and can split audio, and
 publishes it as a new release (`v1.0.<build number>`). To build by hand, run `build_windows.bat`
 on a Windows PC.
 ffmpeg is bundled, so nothing else needs installing.

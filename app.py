@@ -11,6 +11,7 @@ Usage:
 """
 
 import argparse
+import io
 import json
 import os
 import re
@@ -20,11 +21,13 @@ import sys
 import threading
 import time
 import uuid
+import wave
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-import requests
 from urllib.parse import quote
+
+import requests
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 # ---------------------------------------------------------------------------
@@ -90,7 +93,8 @@ def short_lang(code):
     """'mr-IN' -> 'mr'; 'unknown' / '' -> None."""
     if not code or code == "unknown":
         return None
-    return code.split("-")[0]
+    code = code.split("-")[0]
+    return {"od": "or"}.get(code, code)  # Odia is "or" in ISO 639-1
 
 
 def transcribe_sarvam(wav, opts):
@@ -152,44 +156,64 @@ PROVIDERS = {
 # ---------------------------------------------------------------------------
 
 
-def probe_duration(path):
-    p = subprocess.run([FFMPEG, "-hide_banner", "-i", path], capture_output=True, text=True,
-                       errors="replace", creationflags=NO_WINDOW)
-    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", p.stderr)
-    if not m:
-        raise RuntimeError("Could not read this file as audio. Is it an audio/video file?")
-    h, mi, s = m.groups()
-    return int(h) * 3600 + int(mi) * 60 + float(s)
+def wav_path(job):
+    return os.path.join(WORK_DIR, "uploads", job["id"] + ".16k.wav")
 
 
-def detect_silences(job, path, duration):
-    """Return list of (start, end) silences. Updates job progress while scanning."""
+def wav_duration(path):
+    with wave.open(path, "rb") as w:
+        return w.getnframes() / w.getframerate()
+
+
+def analyze_audio(job):
+    """Decode the upload once into a 16 kHz mono WAV and find the pauses in it.
+
+    Cutting pieces from the decoded WAV is exact. Seeking in the original file is not (VBR MP3s
+    even report the wrong length), which could lose or repeat audio.
+    Returns (duration_seconds, [(silence_start, silence_end), ...]).
+    """
+    out = wav_path(job)
+    part = out + ".part"
     log_path = os.path.join(WORK_DIR, "uploads", job["id"] + ".silence.log")
+    # protocol_whitelist: an uploaded playlist file must not make ffmpeg fetch network addresses
+    cmd = [FFMPEG, "-hide_banner", "-nostats", "-y", "-protocol_whitelist", "file,pipe", "-i", job["path"],
+           "-vn", "-sn", "-dn", "-af", "silencedetect=noise=-30dB:d=0.3", "-ac", "1", "-ar", "16000",
+           "-c:a", "pcm_s16le", "-f", "wav", part, "-progress", "pipe:1"]
+    total = None
     with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-        proc = subprocess.Popen(
-            [FFMPEG, "-hide_banner", "-nostats", "-i", path, "-vn", "-ac", "1",
-             "-af", "silencedetect=noise=-30dB:d=0.3", "-f", "null", "-",
-             "-progress", "pipe:1"],
-            stdout=subprocess.PIPE, stderr=log, text=True, creationflags=NO_WINDOW,
-        )
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=log, text=True, errors="replace",
+                                creationflags=NO_WINDOW)
         job["_proc"] = proc
         for line in proc.stdout:
             if job["cancel"]:
                 proc.kill()
                 break
-            if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
+            if total is None:  # the input's length is in the log once progress starts
+                with open(log_path, encoding="utf-8", errors="replace") as f:
+                    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", f.read(20000))
+                total = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 0
+            if total and line.startswith("out_time_us="):
                 try:
-                    t = int(line.split("=")[1]) / 1e6
-                    job["analyze_progress"] = min(1.0, t / duration) if duration else 0
+                    job["analyze_progress"] = min(1.0, int(line.split("=")[1]) / 1e6 / total)
                 except ValueError:
                     pass
         proc.wait()
+        proc.stdout.close()
     with open(log_path, encoding="utf-8", errors="replace") as f:
         text = f.read()
     os.remove(log_path)
+    if job["cancel"]:
+        remove_quietly(part)
+        return 0, []
+    if proc.returncode != 0 or not os.path.exists(part) or wav_duration(part) <= 0:
+        remove_quietly(part)
+        if "No space left" in text:
+            raise RuntimeError("This computer is out of disk space. Free some space and click Continue.")
+        raise RuntimeError("Could not read this file as audio. Is it an audio or video file?")
+    os.replace(part, out)
     starts = [float(x) for x in re.findall(r"silence_start:\s*(-?[\d.]+)", text)]
     ends = [float(x) for x in re.findall(r"silence_end:\s*([\d.]+)", text)]
-    return list(zip(starts, ends))
+    return wav_duration(out), list(zip(starts, ends))
 
 
 def plan_chunks(duration, silences, max_len):
@@ -207,6 +231,8 @@ def plan_chunks(duration, silences, max_len):
             cut = max(in_window, key=lambda x: x[1])[0]
         else:  # no pause at all: hard cut
             cut = hi
+        if duration - cut < 1.0:  # never leave a tiny last piece; services reject them
+            cut = duration - 1.0
         chunks.append((start, cut))
         start = cut
     if duration - start > 0.05:
@@ -215,16 +241,32 @@ def plan_chunks(duration, silences, max_len):
 
 
 def extract_wav(path, start, end):
-    """Return 16 kHz mono 16-bit WAV bytes for [start, end)."""
-    p = subprocess.run(
-        [FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}", "-i", path,
-         "-t", f"{end - start:.3f}", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
-         "-f", "wav", "pipe:1"],
-        capture_output=True, creationflags=NO_WINDOW,
-    )
-    if p.returncode != 0 or len(p.stdout) < 100:
-        raise ProviderError("ffmpeg failed to cut chunk: " + p.stderr.decode(errors="replace")[:300], False)
-    return p.stdout
+    """Return WAV bytes for [start, end) of the decoded 16 kHz mono WAV."""
+    with wave.open(path, "rb") as src:
+        rate = src.getframerate()
+        src.setpos(min(int(round(start * rate)), src.getnframes()))
+        frames = src.readframes(int(round(end * rate)) - int(round(start * rate)))
+        params = src.getparams()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as dst:
+        dst.setparams(params)
+        dst.writeframes(frames)
+    return buf.getvalue()
+
+
+def remove_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def keep_awake(on):
+    """Stop Windows from going to sleep while this thread is transcribing."""
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000001 if on else 0))
 
 
 # ---------------------------------------------------------------------------
@@ -247,14 +289,26 @@ def save_job(job):
     data["opts"] = {k: v for k, v in job["opts"].items() if k != "api_key"}
     path = job_file(job["id"])
     with job["_save_lock"]:
+        if job["deleted"]:  # a still-running worker must not bring a deleted job back
+            return
         tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, path)
+        for attempt in range(5):  # Windows antivirus can briefly lock the file
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, path)
+                return
+            except OSError as e:
+                if attempt == 4:
+                    print(f"Warning: could not save progress: {e}")
+                time.sleep(0.3)
 
 
 def new_job_runtime(job):
-    job.update(cancel=False, analyze_progress=0.0, _save_lock=threading.Lock())
+    job.update(cancel=False, deleted=False, analyze_progress=0.0, run_started=None, run_base=0,
+               _stop=threading.Event(), _save_lock=threading.Lock())
     return job
 
 
@@ -295,7 +349,10 @@ def public_job(job):
         "chunks": [{"status": c["status"], "start": c["start"], "end": c["end"],
                     "text": c["text"], "error": c["error"]} for c in chunks],
         "created_at": job["created_at"],
-        "elapsed": round((job["finished_at"] or time.time()) - job["created_at"], 1),
+        # time and pieces of the current run only, so pauses and restarts don't distort the estimate
+        "elapsed": round((job["finished_at"] or time.time()) - (job["run_started"] or job["created_at"]), 1),
+        "run_base": job["run_base"],
+        "stopping": job["cancel"] and job["phase"] in ("queued", "analyzing", "transcribing"),
         "opts": {k: v for k, v in job["opts"].items() if k != "api_key"},
     }
 
@@ -313,16 +370,19 @@ def transcribe_chunk(job, chunk):
             chunk["status"] = "pending"
             return
         try:
-            wav = extract_wav(job["path"], chunk["start"], chunk["end"])
+            wav = extract_wav(wav_path(job), chunk["start"], chunk["end"])
             chunk["text"] = (fn(wav, job["opts"]) or "").strip()
             chunk["status"] = "done"
             save_job(job)
             return
         except ProviderError as e:
             err, retry = str(e), e.retryable
-            if e.status in (401, 402, 403):  # wrong key / no credit: stop everything, it won't fix itself
+            # wrong key / no credit: stop everything, it won't fix itself.
+            # (Out of credit can also arrive as a 429 "insufficient_quota" error.)
+            if e.status in (401, 402, 403) or (e.status == 429 and "insufficient_quota" in err):
                 job["fatal"] = err
                 job["cancel"] = True
+                job["_stop"].set()
                 chunk["error"] = err
                 chunk["status"] = "failed"
                 save_job(job)
@@ -334,16 +394,23 @@ def transcribe_chunk(job, chunk):
         chunk["error"] = err
         if not retry or attempt == attempts - 1:
             break
-        time.sleep(delay)
+        job["_stop"].wait(delay)  # wakes immediately when the user clicks Stop
         delay = min(delay * 2, 60)  # ~3 min total patience for flaky internet / rate limits
     chunk["status"] = "failed"
     save_job(job)
 
 
-def run_transcription(job, only_failed=False):
+def run_transcription(job):
     try:
-        wanted = ("failed",) if only_failed else ("pending", "failed")
-        todo = [c for c in job["chunks"] if c["status"] in wanted]
+        keep_awake(True)
+        if not os.path.exists(wav_path(job)):
+            job["phase"] = "analyzing"
+            analyze_audio(job)
+        todo = [c for c in job["chunks"] if c["status"] in ("pending", "failed")] if not job["cancel"] else []
+        for c in todo:
+            c["status"], c["error"] = "pending", None
+        job["run_started"] = time.time()
+        job["run_base"] = sum(c["status"] == "done" for c in job["chunks"])
         job["phase"] = "transcribing"
         job["finished_at"] = None
         job["error"] = None
@@ -354,7 +421,8 @@ def run_transcription(job, only_failed=False):
             job["phase"] = "error"
             job["error"] = job.pop("fatal")
             for c in job["chunks"]:  # don't leave half-done chunks marked failed for the wrong reason
-                if c["status"] == "failed" and re.match(r"HTTP 40[123]", c["error"] or ""):
+                if c["status"] == "failed" and re.match(r"HTTP 40[123]|HTTP 429.*insufficient_quota",
+                                                        c["error"] or "", re.S):
                     c["status"], c["error"] = "pending", None
         else:
             job["phase"] = "cancelled" if job["cancel"] else "done"
@@ -365,17 +433,21 @@ def run_transcription(job, only_failed=False):
     except Exception as e:  # noqa: BLE001
         job["phase"] = "error"
         job["error"] = str(e)
+    finally:
+        keep_awake(False)
     job["finished_at"] = time.time()
+    if job["phase"] == "done" and all(c["status"] == "done" for c in job["chunks"]):
+        remove_quietly(wav_path(job))  # big, and no longer needed
     save_job(job)
 
 
 def run_job(job):
     try:
         if not job["chunks"]:
-            job["duration"] = probe_duration(job["path"])
             job["phase"] = "analyzing"
             save_job(job)
-            silences = detect_silences(job, job["path"], job["duration"])
+            keep_awake(True)
+            job["duration"], silences = analyze_audio(job)
             if job["cancel"]:
                 job["phase"] = "cancelled"
                 save_job(job)
@@ -406,6 +478,24 @@ def fmt_ts(sec, sep=","):
 app = Flask(__name__, static_folder=None)
 
 
+@app.before_request
+def block_other_websites():
+    """Other web pages open in the same browser must not be able to drive this app."""
+    if request.method not in ("GET", "HEAD") and request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+        return jsonify(error="Blocked: request came from another website."), 403
+
+
+@app.errorhandler(OSError)
+def disk_problem(e):
+    print(f"File error: {e}")
+    return jsonify(error="Could not save the file. Is the disk full?"), 500
+
+
+@app.get("/api/ping")
+def ping():
+    return jsonify(app=APP_ID)
+
+
 @app.get("/")
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
@@ -420,23 +510,32 @@ def create_job():
     provider = form.get("provider", "sarvam")
     if provider not in PROVIDERS:
         return jsonify(error="Unknown provider"), 400
-    if not form.get("api_key", "").strip():
+    api_key = form.get("api_key", "").strip()
+    if not api_key:
         return jsonify(error="Please enter the API key."), 400
+    if not api_key.isascii():
+        return jsonify(error="The API key has unusual characters in it. Copy and paste it again."), 400
     try:
         chunk_seconds = max(5.0, min(1800.0, float(form.get("chunk_seconds") or 28)))
         concurrency = max(1, min(16, int(form.get("concurrency") or 4)))
     except ValueError:
         return jsonify(error="Bad chunk length or parallel requests"), 400
+    if provider == "sarvam":
+        chunk_seconds = min(chunk_seconds, 29.0)  # Sarvam rejects anything over 30 seconds
 
     job_id = uuid.uuid4().hex[:12]
     ext = re.sub(r"[^A-Za-z0-9.]", "", os.path.splitext(f.filename)[1])[:10]
     path = os.path.join(WORK_DIR, "uploads", job_id + ext)
-    f.save(path)
+    try:
+        f.save(path)
+    except OSError:
+        remove_quietly(path)
+        raise
     job = new_job_runtime({
         "id": job_id, "filename": os.path.basename(f.filename), "path": path, "phase": "queued",
         "error": None, "duration": None, "chunks": [], "created_at": time.time(), "finished_at": None,
         "opts": {
-            "provider": provider, "api_key": form["api_key"].strip(), "model": form.get("model", "").strip(),
+            "provider": provider, "api_key": api_key, "model": form.get("model", "").strip(),
             "language": form.get("language", "unknown"), "mode": form.get("mode", "transcribe"),
             "base_url": form.get("base_url", "").strip(), "chunk_seconds": chunk_seconds,
             "concurrency": concurrency,
@@ -482,6 +581,7 @@ def cancel_job(job_id):
     if err:
         return err
     job["cancel"] = True
+    job["_stop"].set()
     proc = job.get("_proc")
     if proc and proc.poll() is None:
         proc.kill()
@@ -494,17 +594,22 @@ def resume_job(job_id):
     job, err = get_job_or_404(job_id)
     if err:
         return err
-    if job["phase"] in ("queued", "analyzing", "transcribing"):
-        return jsonify(ok=True, already_running=True)
     key = (request.form.get("api_key") or "").strip()
-    if key:
-        job["opts"]["api_key"] = key
-    if not job["opts"]["api_key"]:
-        return jsonify(error="Please enter the API key to continue."), 400
-    if not os.path.exists(job["path"]):
-        return jsonify(error="The original audio file is gone; please upload it again."), 400
-    job["cancel"] = False
-    job["phase"] = "transcribing" if job["chunks"] else "queued"
+    if key and not key.isascii():
+        return jsonify(error="The API key has unusual characters in it. Copy and paste it again."), 400
+    with LOCK:  # two tabs or a double click must not start the job twice
+        if job["phase"] in ("queued", "analyzing", "transcribing"):
+            return jsonify(ok=True, already_running=True)
+        if key:
+            job["opts"]["api_key"] = key
+        if not job["opts"]["api_key"]:
+            return jsonify(error="Please enter the API key to continue."), 400
+        if not os.path.exists(job["path"]) and not os.path.exists(wav_path(job)):
+            return jsonify(error="The original audio file is gone; please upload it again."), 400
+        job["cancel"] = False
+        job["_stop"].clear()
+        job["finished_at"] = None
+        job["phase"] = "transcribing" if job["chunks"] else "queued"
     target = run_transcription if job["chunks"] else run_job
     threading.Thread(target=target, args=(job,), daemon=True).start()
     return jsonify(ok=True)
@@ -523,11 +628,15 @@ def download(job_id):
             parts.append(f"{i}\n{fmt_ts(c['start'])} --> {fmt_ts(c['end'])}\n{c['text']}\n")
         body, name = "\n".join(parts), base + ".srt"
     elif fmt == "timestamped":
-        body = "\n\n".join(f"[{fmt_ts(c['start'], '.')[:-4]}] {c['text'] or '(this part failed)'}"
+        body = "\n\n".join(f"[{fmt_ts(c['start'], '.')[:-4]}] "
+                           f"{c['text'] if c['status'] == 'done' else '(this part is missing)'}"
                            for c in job["chunks"])
         name = base + " (with times).txt"
     else:
-        body, name = "\n".join(c["text"] for c in job["chunks"] if c["text"]), base + ".txt"
+        # say where text is missing, so an incomplete transcript is never mistaken for a full one
+        lines = [c["text"] if c["status"] == "done" else f"[missing part at {fmt_ts(c['start'], '.')[:-4]}]"
+                 for c in job["chunks"]]
+        body, name = "\n".join(x for x in lines if x), base + ".txt"
     return Response(
         "\ufeff" + body,  # BOM so Notepad shows Indic scripts correctly
         mimetype="text/plain; charset=utf-8",
@@ -541,13 +650,17 @@ def delete_job(job_id):
     if err:
         return err
     job["cancel"] = True
+    job["_stop"].set()
     with LOCK:
         JOBS.pop(job_id, None)
-    for p in (job["path"], job_file(job_id)):
-        try:
-            os.remove(p)
-        except OSError:
-            pass
+    proc = job.get("_proc")
+    if proc and proc.poll() is None:
+        proc.kill()
+        proc.wait()
+    with job["_save_lock"]:
+        job["deleted"] = True
+    for p in (job["path"], wav_path(job), wav_path(job) + ".part", job_file(job_id)):
+        remove_quietly(p)
     return jsonify(ok=True)
 
 
@@ -555,12 +668,12 @@ def cleanup_old(days=30):
     """Delete uploaded audio of jobs older than `days` to save disk space (transcripts stay)."""
     cutoff = time.time() - days * 86400
     for job in list(JOBS.values()):
-        if job["created_at"] < cutoff and job["phase"] in ("done", "error", "cancelled") \
-                and os.path.exists(job["path"]):
-            try:
-                os.remove(job["path"])
-            except OSError:
-                pass
+        if job["created_at"] < cutoff and job["phase"] in ("done", "error", "cancelled"):
+            remove_quietly(job["path"])
+            remove_quietly(wav_path(job))
+
+
+APP_ID = "audio-to-text"
 
 
 def main():
@@ -572,20 +685,26 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
     WORK_DIR = os.path.abspath(args.data)
+
+    host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
+    url = f"http://{host}:{args.port}"
+    local = requests.Session()
+    local.trust_env = False  # never send this check through an office proxy
+    try:  # if the app is already running (double-clicked twice), just open the browser
+        r = local.get(url + "/api/ping", timeout=2)
+        if r.ok and APP_ID in r.text:
+            print("Already running - opening browser.")
+            webbrowser.open(url)
+            return
+        raise SystemExit(f"Another program is using port {args.port}. Close it, or start with --port 8766.")
+    except requests.RequestException:
+        pass
+
     os.makedirs(os.path.join(WORK_DIR, "uploads"), exist_ok=True)
     load_jobs()
     cleanup_old()
 
-    url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.port}"
-    try:  # if the app is already running (double-clicked twice), just open the browser
-        requests.get(url + "/", timeout=1)
-        print("Already running - opening browser.")
-        webbrowser.open(url)
-        return
-    except requests.RequestException:
-        pass
-
-    print(f"\n  Indic Transcriber is running at {url}")
+    print(f"\n  Audio to Text is running at {url}")
     print("  Keep this window open while transcribing. Close it to stop.\n")
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
@@ -596,4 +715,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (Exception, SystemExit) as e:
+        if not getattr(sys, "frozen", False) or e.args == (0,):
+            raise
+        print(f"\n  Audio to Text could not start: {e}")
+        input("  Press Enter to close this window.")  # otherwise the window vanishes unread

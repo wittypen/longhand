@@ -95,7 +95,7 @@
   <h1>Audio to Text</h1>
   <p class="sub">Turn long recordings in Marathi, Telugu, Kannada and other Indian languages into text.</p>
 
-  <form class="card" id="form" autocomplete="off">
+  <form class="card" id="form" autocomplete="off" novalidate>
     <div class="step">
       <span class="num">1</span>
       <div>
@@ -274,6 +274,8 @@ drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDef
 $('file').onchange = () => pick($('file').files[0]);
 drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
+// a file dropped just outside the box must not replace the page
+for (const t of ['dragover', 'drop']) window.addEventListener(t, (e) => e.preventDefault());
 drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); };
 function pick(f) {
   if (!f) return;
@@ -376,11 +378,8 @@ function render(j) {
     case 'analyzing': status = `Step 1 of 2: finding natural pauses to split the audio${len}…`; break;
     case 'transcribing': {
       status = `Step 2 of 2: turning speech into text. You can close this page; the work continues.`;
-      const finished = j.done + j.failed;
-      if (finished > 2) {
-        const perPiece = j.elapsed / finished; // rough, includes analysis time
-        eta = fmtDur(perPiece * (j.total - finished)) + ' left';
-      }
+      const finished = j.done + j.failed, thisRun = finished - j.run_base;
+      if (thisRun > 2) eta = fmtDur(j.elapsed / thisRun * (j.total - finished)) + ' left';
       break;
     }
     case 'done': status = j.failed ? `Finished, but ${j.failed} of ${j.total} parts failed. Click “Retry failed parts”.`
@@ -389,7 +388,7 @@ function render(j) {
     case 'cancelled': status = 'Stopped. Click “Continue” to pick up where it left off.'; break;
     case 'error': status = 'Something went wrong.'; break;
   }
-  $('jobStatus').textContent = status;
+  $('jobStatus').textContent = j.stopping ? 'Stopping… waiting for the pieces already sent.' : status;
   $('pctText').textContent = j.phase === 'analyzing' ? `${Math.round(j.analyze_progress * 100)}% analysed`
                            : j.total ? `${j.done} of ${j.total} parts done (${Math.round(pct * 100)}%)` : '';
   $('etaText').textContent = eta;
@@ -429,7 +428,7 @@ function render(j) {
 function friendlyError(e) {
   e = e || '';
   if (/HTTP (401|403)/.test(e)) return 'The API key was not accepted. Click “Change” next to the saved key, paste the right one, then click “Retry failed parts”.';
-  if (/HTTP 402|quota/i.test(e)) return 'Your account with the speech service is out of credit or quota. Top it up, then click “Retry failed parts”.';
+  if (/HTTP 402|insufficient_quota/i.test(e)) return 'Your account with the speech service is out of credit or quota. Top it up, then click “Retry failed parts”.';
   if (/HTTP 429/.test(e)) return 'The speech service is limiting how fast we send audio. Wait a few minutes and click “Retry failed parts”. (Advanced: lower “Pieces at the same time”.)';
   if (/Network problem/.test(e)) return 'The internet connection dropped. Check your connection and click “Retry failed parts”.';
   return e;
@@ -439,24 +438,33 @@ let autoResumed = new Set();
 async function autoResume(j) {
   if (autoResumed.has(j.id)) return;
   autoResumed.add(j.id);
-  await resume(j.id, j.opts.provider);
+  if (await resume(j.id, j.opts.provider)) autoResumed.delete(j.id);  // resume again after a later restart
 }
 async function resume(id, provider) {
   const fd = new FormData();
-  const key = keys[provider] || ($('provider').value === provider ? $('apiKey').value.trim() : '');
+  const typed = $('provider').value === provider ? $('apiKey').value.trim() : '';
+  const key = keys[provider] || typed;
   if (key) fd.append('api_key', key);
   const r = await fetch(`/api/jobs/${id}/resume`, { method: 'POST', body: fd });
   if (!r.ok) { const j = await r.json().catch(() => ({})); if (id === currentJob) msg('jobMsg', j.error || 'Could not continue'); }
-  if (id === currentJob) poll();
+  else {
+    if (!keys[provider] && typed) { keys[provider] = typed; store.set('keys', keys); showKey(); }  // remember a replaced key
+    if (id === currentJob) poll();
+  }
   refreshHistory();
+  return r.ok;
 }
 $('retryBtn').onclick = $('resumeBtn').onclick = function () { resume(currentJob, this.dataset.provider || $('resumeBtn').dataset.provider); };
 $('stopBtn').onclick = async () => { await fetch(`/api/jobs/${currentJob}/cancel`, { method: 'POST' }); poll(); };
 const dl = (fmt) => { location.href = `/api/jobs/${currentJob}/download?fmt=${fmt}`; };
 $('dlTxt').onclick = () => dl('txt'); $('dlTs').onclick = () => dl('timestamped'); $('dlSrt').onclick = () => dl('srt');
 $('copyBtn').onclick = async () => {
-  const t = await (await fetch(`/api/jobs/${currentJob}/download?fmt=txt`)).text();
-  await navigator.clipboard.writeText(t.replace(/^\ufeff/, ''));
+  const t = (await (await fetch(`/api/jobs/${currentJob}/download?fmt=txt`)).text()).replace(/^\ufeff/, '');
+  try { await navigator.clipboard.writeText(t); }
+  catch {  // browsers only allow the clipboard API on https or localhost
+    const a = document.body.appendChild(document.createElement('textarea'));
+    a.value = t; a.select(); document.execCommand('copy'); a.remove();
+  }
   $('copyBtn').textContent = 'Copied ✓'; setTimeout(() => $('copyBtn').textContent = 'Copy text', 1500);
 };
 
@@ -469,8 +477,10 @@ async function refreshHistory() {
   let jobs = [];
   try { jobs = await (await fetch('/api/jobs/summary', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                                         body: JSON.stringify({ ids }) })).json(); } catch { return; }
+  if (!Array.isArray(jobs)) return;
   const known = new Set(jobs.map(j => j.id));
-  store.set('jobs', ids.filter(i => known.has(i)));  // forget jobs deleted on the server
+  // forget jobs deleted on the server, but keep any started while we were waiting for the answer
+  store.set('jobs', store.get('jobs', []).filter(i => known.has(i) || !ids.includes(i)));
   $('historyCard').hidden = !jobs.length;
   $('history').innerHTML = jobs.map(j => {
     const running = RUNNING.includes(j.phase);
