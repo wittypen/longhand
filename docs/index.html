@@ -39,6 +39,7 @@
          color:#fff; font-weight:700; margin-bottom:12px; }
   details { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:10px; }
   summary { font-weight:600; cursor:pointer; }
+  pre { overflow-x:auto; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
   .narrow { max-width:720px; margin:0 auto; }
   .cta { background:linear-gradient(135deg,#3f6bf5,#2a2f9e); color:#fff; text-align:center; border-radius:22px; padding:42px 22px; }
   .cta h2 { margin-bottom:22px; }
@@ -61,7 +62,7 @@
       <a class="btn" id="mac" href="https://github.com/wittypen/longhand/releases/latest/download/Longhand-mac-apple-silicon.zip">Download for Mac (Apple Silicon)</a>
     </div>
     <p class="small">Free app. You bring your own transcription service key, and that service charges for use.<br>
-      <a href="https://github.com/wittypen/longhand#-get-started">Intel Mac or Linux?</a></p>
+      <a href="https://github.com/wittypen/longhand#-get-started">Intel Mac or Linux?</a> · <a href="#mac-help" onclick="document.getElementById('mac-help').open = true">Mac won’t open it?</a></p>
     <img class="shot" src="screenshot.png" width="1720" height="2422" alt="The Longhand app with a finished transcript (sample text)">
   </div>
 
@@ -91,7 +92,18 @@
     <details><summary>What does it cost?</summary><p>Longhand is free. The transcription service you choose charges for the audio it processes, so check its price first. For example, see <a href="https://docs.sarvam.ai/api/getting-started/pricing">Sarvam's pricing</a>.</p></details>
     <details><summary>Where does my audio go?</summary><p>It is sent to the service you choose, to be transcribed. Otherwise your recordings and text stay on the computer running Longhand. Your key is saved in your browser.</p></details>
     <details><summary>Windows says it "protected your PC"</summary><p>Click <b>More info</b>, then <b>Run anyway</b>. Windows shows this for apps without a paid publisher certificate.</p></details>
-    <details><summary>My Mac will not open it</summary><p>Click <b>Done</b>, open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p></details>
+    <details id="mac-help"><summary>My Mac says "Longhand" Not Opened</summary>
+      <p>This is expected: the app is not signed with a paid Apple certificate, so Apple has not checked it. To allow it:</p>
+      <ol>
+        <li>Click <b>Done</b> (not "Move to Bin" / "Move to Trash").</li>
+        <li>Open <b>System Settings → Privacy &amp; Security</b> and scroll down to <b>Security</b>.</li>
+        <li>Next to the message about Longhand, click <b>Open Anyway</b>.</li>
+        <li>Enter your Mac password, and confirm with <b>Open Anyway</b> if asked.</li>
+      </ol>
+      <p><b>No "Open Anyway" button?</b> Double-click Longhand again, click <b>Done</b>, and go straight back to that settings page. If it is still missing, open the <b>Terminal</b> app, paste this and press Enter (it assumes the unzipped app is in your Downloads folder), then double-click Longhand again:</p>
+      <pre><code>xattr -d com.apple.quarantine ~/Downloads/Longhand</code></pre>
+      <p>This removes the "downloaded from the internet" flag from that one file.</p>
+    </details>
     <details><summary>Why does a black or Terminal window open?</summary><p>That window is Longhand running. Keep it open while you transcribe; the app itself appears in your web browser.</p></details>
   </section>
 

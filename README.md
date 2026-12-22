@@ -67,9 +67,25 @@ Not sure? Click the Apple menu, then **About This Mac**. The chip name should st
 1. **[Download for Mac](../../releases/latest/download/Longhand-mac-apple-silicon.zip)** and double-click
    the zip file to unzip it.
 2. Double-click **Longhand**.
-3. The first time, your Mac will say it cannot check the app (it has no paid Apple certificate):
-   click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. The first time, your Mac says **"Longhand" Not Opened** and that Apple could not verify it.
+   This is expected: the app is not signed with a paid Apple certificate, so Apple has not checked it.
+   To allow it:
+   1. Click **Done** (not "Move to Bin" / "Move to Trash").
+   2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+   3. Next to the message about Longhand, click **Open Anyway**.
+   4. Enter your Mac password, and confirm with **Open Anyway** if asked.
 4. A Terminal window opens, then Longhand opens in your web browser. **Keep the Terminal window open.**
+
+**No "Open Anyway" button?** Double-click Longhand again, click **Done**, and go straight back to that
+settings page. If it is still missing, open the **Terminal** app, paste this and press Enter
+(it assumes the unzipped app is in your Downloads folder), then double-click Longhand again:
+
+```
+xattr -d com.apple.quarantine ~/Downloads/Longhand
+```
+
+This removes the "downloaded from the internet" flag from that one file. You may need to allow a newly
+downloaded version again.
 
 </details>
 
