@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Longhand: free long audio and video transcription app</title>
+<meta name="description" content="Turn hours of audio or video into text. A free, open-source app for Windows and Mac that works with your own Sarvam AI, ElevenLabs or OpenAI key.">
+<meta property="og:title" content="Longhand: reliable transcription for long recordings">
+<meta property="og:description" content="A free, open-source app for Windows and Mac. Drop in hours of audio and get the text.">
+<meta property="og:image" content="https://wittypen.github.io/longhand/screenshot.png">
+<meta property="og:url" content="https://wittypen.github.io/longhand/">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1b; --muted:#62615c; --line:#e4e2dc; --accent:#2f5bea; --deep:#232a80; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans",sans-serif; }
+  a { color:var(--accent); }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 22px; }
+  header.wrap { display:flex; justify-content:space-between; align-items:center; padding-top:20px; padding-bottom:20px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; color:var(--ink); text-decoration:none; }
+  .hero { text-align:center; padding:48px 0 30px; }
+  h1 { font-size:clamp(36px,6vw,60px); line-height:1.1; letter-spacing:-.02em; margin:0 0 18px; }
+  .lead { font-size:20px; color:var(--muted); max-width:640px; margin:0 auto 28px; }
+  .buttons { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .btn { display:inline-block; padding:14px 24px; border-radius:12px; font-weight:600; text-decoration:none;
+         border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .small { font-size:15px; color:var(--muted); margin-top:14px; }
+  .shot { display:block; width:100%; max-width:600px; height:auto; margin:36px auto 0; border:1px solid var(--line);
+          border-radius:18px; box-shadow:0 24px 60px rgba(35,42,128,.16); }
+  section { padding:52px 0; }
+  h2 { font-size:30px; letter-spacing:-.01em; text-align:center; margin:0 0 30px; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }
+  .card h3 { margin:0 0 6px; font-size:18px; }
+  .card p { margin:0; color:var(--muted); }
+  .num { display:inline-grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--deep);
+         color:#fff; font-weight:700; margin-bottom:12px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:10px; }
+  summary { font-weight:600; cursor:pointer; }
+  .narrow { max-width:720px; margin:0 auto; }
+  .cta { background:linear-gradient(135deg,#3f6bf5,#2a2f9e); color:#fff; text-align:center; border-radius:22px; padding:42px 22px; }
+  .cta h2 { margin-bottom:22px; }
+  .cta .btn { background:#fff; color:var(--deep); border-color:#fff; }
+  footer { text-align:center; color:var(--muted); font-size:15px; padding:30px 0 50px; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="#"><img src="logo.svg" alt="" width="34" height="34">Longhand</a>
+  <a href="https://github.com/wittypen/longhand">GitHub</a>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Hours of audio,<br>written out for you.</h1>
+    <p class="lead">Longhand turns long audio and video recordings into text, in many languages. A free, open-source app you run on your own computer.</p>
+    <div class="buttons" id="download">
+      <a class="btn primary" id="win" href="https://github.com/wittypen/longhand/releases/latest/download/Longhand.exe">Download for Windows</a>
+      <a class="btn" id="mac" href="https://github.com/wittypen/longhand/releases/latest/download/Longhand-mac-apple-silicon.zip">Download for Mac (Apple Silicon)</a>
+    </div>
+    <p class="small">Free app. You bring your own transcription service key, and that service charges for use.<br>
+      <a href="https://github.com/wittypen/longhand#-get-started">Intel Mac or Linux?</a></p>
+    <img class="shot" src="screenshot.png" width="1720" height="2422" alt="The Longhand app with a finished transcript (sample text)">
+  </div>
+
+  <section>
+    <h2>Made for long recordings</h2>
+    <div class="grid">
+      <div class="card"><h3>⏱️ Any length</h3><p>Recordings are split at natural pauses and put back together in order.</p></div>
+      <div class="card"><h3>🔁 Picks up where it stopped</h3><p>Progress is saved as it goes. Close the app or lose internet, then carry on.</p></div>
+      <div class="card"><h3>🌍 Many languages</h3><p>Sarvam AI for Indian languages. ElevenLabs or OpenAI for many world languages.</p></div>
+      <div class="card"><h3>🎧 Almost any file</h3><p>MP3, WAV, M4A, WhatsApp voice notes, MP4 and more. Copy-protected files do not work.</p></div>
+      <div class="card"><h3>📝 Text or subtitles</h3><p>Download plain text, text with times, or an .srt subtitle file.</p></div>
+      <div class="card"><h3>🔓 Open source</h3><p>MIT licensed. Read the code, change it, or host it for your team.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Three steps</h2>
+    <div class="grid">
+      <div class="card"><span class="num">1</span><h3>Add your key</h3><p>Get one from <a href="https://indus.sarvam.ai/key-management">Sarvam</a>, <a href="https://elevenlabs.io/app/settings/api-keys">ElevenLabs</a> or <a href="https://platform.openai.com/api-keys">OpenAI</a>. You paste it once.</p></div>
+      <div class="card"><span class="num">2</span><h3>Drop in your file</h3><p>Choose the language, or let the service detect it.</p></div>
+      <div class="card"><span class="num">3</span><h3>Get your text</h3><p>Watch it appear, then download or copy it. Read it through before relying on it.</p></div>
+    </div>
+  </section>
+
+  <section class="narrow">
+    <h2>Questions</h2>
+    <details><summary>What does it cost?</summary><p>Longhand is free. The transcription service you choose charges for the audio it processes, so check its price first. For example, see <a href="https://docs.sarvam.ai/api/getting-started/pricing">Sarvam's pricing</a>.</p></details>
+    <details><summary>Where does my audio go?</summary><p>It is sent to the service you choose, to be transcribed. Otherwise your recordings and text stay on the computer running Longhand. Your key is saved in your browser.</p></details>
+    <details><summary>Windows says it "protected your PC"</summary><p>Click <b>More info</b>, then <b>Run anyway</b>. Windows shows this for apps without a paid publisher certificate.</p></details>
+    <details><summary>My Mac will not open it</summary><p>Click <b>Done</b>, open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p></details>
+    <details><summary>Why does a black or Terminal window open?</summary><p>That window is Longhand running. Keep it open while you transcribe; the app itself appears in your web browser.</p></details>
+  </section>
+
+  <section>
+    <div class="cta">
+      <h2>Try it on your longest recording</h2>
+      <div class="buttons"><a class="btn" href="#download">Download Longhand</a></div>
+    </div>
+  </section>
+</main>
+
+<footer>MIT licensed · <a href="https://github.com/wittypen/longhand">Source code</a> · <a href="https://github.com/wittypen/longhand/issues">Report a problem</a> · Built by Wittypen</footer>
+
+<script>
+  // highlight the Mac button for Mac visitors
+  if (/Macintosh/.test(navigator.userAgent)) {
+    document.getElementById('mac').classList.add('primary');
+    document.getElementById('win').classList.remove('primary');
+  }
+</script>
+</body>
+</html>

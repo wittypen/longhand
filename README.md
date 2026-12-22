@@ -10,7 +10,7 @@ Drop in hours of audio or video, pick the language, and get the text.
 [![Windows](https://img.shields.io/badge/Download-Windows-2f5bea?style=for-the-badge)](../../releases/latest/download/Longhand.exe)
 [![Mac](https://img.shields.io/badge/Download-Mac%20(Apple%20Silicon)-1d1d1b?style=for-the-badge&logo=apple)](../../releases/latest/download/Longhand-mac-apple-silicon.zip)
 
-[Get started](#-get-started) · [Using it](#-using-it) · [Help](#-if-something-goes-wrong) · [Privacy](#-your-privacy) · [Developers](#-for-developers)
+[Website](https://wittypen.github.io/longhand/) · [Get started](#-get-started) · [Using it](#-using-it) · [Help](#-if-something-goes-wrong) · [Privacy](#-your-privacy) · [Developers](#-for-developers)
 
 <img src="docs/screenshot.png" width="640" alt="Longhand showing a finished transcript">
 
@@ -136,7 +136,8 @@ python -m unittest discover tests
   or another compatible server.
 - **Hosting for a team:** `python app.py --host 0.0.0.0 --no-browser`. There is **no login**, so put it
   behind HTTPS with authentication and never expose it directly to the internet.
-- **Releases:** every push to `main` runs the tests on Windows and Apple Silicon, builds both apps,
+- **Website:** `docs/index.html`, served by GitHub Pages.
+- **Releases:** every code push to `main` runs the tests on Windows and Apple Silicon, builds both apps,
   checks that each starts and can split audio, and publishes a release.
 
 ## 📄 License

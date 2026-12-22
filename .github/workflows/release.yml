@@ -3,6 +3,7 @@ name: Build and release
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**.md", LICENSE] # website and text edits do not need a new app
   workflow_dispatch:
 permissions:
   contents: read
