@@ -132,16 +132,20 @@ class Jobs(unittest.TestCase):
         formats = {
             "a.mp3": [], "a.m4a": [], "a.aac": [], "a.flac": [], "a.aiff": [], "a.wma": [], "a.mka": [],
             "a.ogg": ["-c:a", "libvorbis"], "a.opus": ["-c:a", "libopus"], "a.wav": ["-ar", "8000"],
-            "a.amr": ["-ar", "8000", "-c:a", "libopencore_amrnb"], "a.caf": [], "a.webm": ["-c:a", "libopus"],
+            "a.amr": None, "a.caf": [], "a.webm": ["-c:a", "libopus"],
             "a.mp4": video, "a.mov": video, "a.mkv": video, "a.3gp": ["-c:a", "aac"],
         }
         for name, extra in formats.items():
             with self.subTest(name):
                 out = os.path.join(self.tmp.name, name)
-                pre, post = (extra, []) if extra is video else ([], extra)
-                made = subprocess.run([app.FFMPEG, "-loglevel", "error", "-y", *pre, "-i", source, *post, out],
-                                      capture_output=True, text=True)
-                self.assertEqual(made.returncode, 0, made.stderr)
+                if extra is None:  # not every ffmpeg can write AMR, so build one: 600 frames of 20 ms
+                    with open(out, "wb") as f:
+                        f.write(b"#!AMR\n" + (b"\x3c" + bytes(31)) * 600)
+                else:
+                    pre, post = (extra, []) if extra is video else ([], extra)
+                    made = subprocess.run([app.FFMPEG, "-loglevel", "error", "-y", *pre, "-i", source, *post, out],
+                                          capture_output=True, text=True)
+                    self.assertEqual(made.returncode, 0, made.stderr)
                 with open(out, "rb") as f:
                     data = f.read()
                 job_id = self.client.post("/api/jobs", data={"provider": "fake", "api_key": "k",
