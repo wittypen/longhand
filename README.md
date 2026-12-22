@@ -138,3 +138,7 @@ python -m unittest discover tests
   behind HTTPS with authentication and never expose it directly to the internet.
 - **Releases:** every push to `main` runs the tests on Windows and Apple Silicon, builds both apps,
   checks that each starts and can split audio, and publishes a release.
+
+## 📄 License
+
+[MIT](LICENSE). The bundled ffmpeg is a separate program under its own license (see [ffmpeg.org/legal](https://ffmpeg.org/legal.html)).
