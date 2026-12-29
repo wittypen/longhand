@@ -45,12 +45,32 @@ jobs:
           echo "pieces: $total"
           [ "$total" -gt 0 ]
 
+      - name: Add license notices
+        shell: bash
+        run: |
+          python scripts/ffmpeg_notice.py > dist/ffmpeg-build-${{ runner.os == 'Windows' && 'windows' || 'mac' }}.txt
+          cp THIRD_PARTY_NOTICES.md licenses/GPL-3.0.txt dist/
+
       - name: Zip the Mac app (keeps it runnable after download)
         if: runner.os == 'macOS'
-        run: cd dist && zip ${{ matrix.file }} Longhand
+        run: cd dist && zip ${{ matrix.file }} Longhand THIRD_PARTY_NOTICES.md GPL-3.0.txt ffmpeg-build-mac.txt
+
+      - name: Check the Mac one-line installer
+        if: runner.os == 'macOS'
+        run: |
+          LONGHAND_ZIP_URL="file://$PWD/dist/${{ matrix.file }}" LONGHAND_DIR="$PWD/installed" LONGHAND_NO_OPEN=1 bash docs/install.sh
+          if xattr installed/Longhand | grep -q com.apple.quarantine; then echo "quarantined"; exit 1; fi
+          codesign --verify installed/Longhand
+          ./installed/Longhand --help
 
       - uses: actions/upload-artifact@v6
-        with: { name: "${{ matrix.file }}", path: "dist/${{ matrix.file }}" }
+        with:
+          name: ${{ matrix.file }}
+          path: |
+            dist/${{ matrix.file }}
+            dist/ffmpeg-build-*.txt
+            dist/THIRD_PARTY_NOTICES.md
+            dist/GPL-3.0.txt
 
   release:
     needs: build
@@ -69,5 +89,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Longhand v2.0.$GITHUB_RUN_NUMBER" --latest \
             --notes "**Windows:** download Longhand.exe and double-click it.
-          **Mac (Apple Silicon):** download Longhand-mac-apple-silicon.zip, open it, then double-click Longhand.
-          First time only, your computer may block the app. See the [instructions](https://github.com/$GITHUB_REPOSITORY#readme)."
+          **Mac (Apple Silicon):** open Terminal, paste this and press Enter:
+          \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/docs/install.sh | bash\`
+
+          [Instructions](https://github.com/$GITHUB_REPOSITORY#readme) · Includes FFmpeg (GPL v3), see THIRD_PARTY_NOTICES.md."

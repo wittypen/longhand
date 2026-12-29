@@ -64,28 +64,30 @@ that lets Longhand use that service for you. Pick one:
 
 Not sure? Click the Apple menu, then **About This Mac**. The chip name should start with "Apple".
 
-1. **[Download for Mac](../../releases/latest/download/Longhand-mac-apple-silicon.zip)** and double-click
-   the zip file to unzip it.
-2. Double-click **Longhand**.
-3. The first time, your Mac says **"Longhand" Not Opened** and that Apple could not verify it.
-   This is expected: the app is not signed with a paid Apple certificate, so Apple has not checked it.
-   To allow it:
-   1. Click **Done** (not "Move to Bin" / "Move to Trash").
-   2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
-   3. Next to the message about Longhand, click **Open Anyway**.
-   4. Enter your Mac password, and confirm with **Open Anyway** if asked.
-4. A Terminal window opens, then Longhand opens in your web browser. **Keep the Terminal window open.**
+**Easiest way, with no security warning:**
 
-**No "Open Anyway" button?** Double-click Longhand again, click **Done**, and go straight back to that
-settings page. If it is still missing, open the **Terminal** app, paste this and press Enter
-(it assumes the unzipped app is in your Downloads folder), then double-click Longhand again:
+1. Open the **Terminal** app (press `⌘ Space`, type `Terminal`, press Enter).
+2. Copy this line, paste it into Terminal and press Enter:
 
 ```
-xattr -d com.apple.quarantine ~/Downloads/Longhand
+curl -fsSL https://raw.githubusercontent.com/wittypen/longhand/main/docs/install.sh | bash
 ```
 
-This removes the "downloaded from the internet" flag from that one file. You may need to allow a newly
-downloaded version again.
+3. Longhand is installed and opens in your web browser. **Keep the Terminal window open** while you use it.
+   To open it again later, double-click **Longhand** in the `Applications/Longhand` folder inside your
+   home folder.
+
+Macs only run their developer check on files downloaded by browsers and similar apps. Longhand has no
+paid Apple certificate, so this command skips that check. You can read
+[exactly what it does](docs/install.sh) first.
+
+**Or download it in your browser:** get the
+**[Mac zip file](../../releases/latest/download/Longhand-mac-apple-silicon.zip)**, unzip it and double-click
+**Longhand**. Your Mac will say **"Longhand" Not Opened** and offer to move it to the Bin. Then:
+
+1. Click **Done** (not "Move to Bin" / "Move to Trash").
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to the message about Longhand, click **Open Anyway**, and confirm with your Mac password.
 
 </details>
 
@@ -158,4 +160,5 @@ python -m unittest discover tests
 
 ## 📄 License
 
-[MIT](LICENSE). The bundled ffmpeg is a separate program under its own license (see [ffmpeg.org/legal](https://ffmpeg.org/legal.html)).
+[MIT](LICENSE) for Longhand's own code. The downloads also include FFmpeg under the GPL v3: see
+[third-party notices](THIRD_PARTY_NOTICES.md).
